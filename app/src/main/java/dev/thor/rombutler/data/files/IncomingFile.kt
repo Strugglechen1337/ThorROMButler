@@ -52,11 +52,11 @@ object IncomingFile {
     /** Copies into a hidden sibling and exposes the final name only when complete. */
     fun copyAtomically(input: InputStream, target: File) {
         val parent = target.parentFile
-            ?: throw IOException("Zielordner fehlt")
+            ?: throw IOException("Target folder is missing")
         if (!parent.isDirectory && !parent.mkdirs()) {
-            throw IOException("Zielordner konnte nicht angelegt werden")
+            throw IOException("Target folder could not be created")
         }
-        if (target.exists()) throw IOException("Zieldatei existiert bereits")
+        if (target.exists()) throw IOException("Target file already exists")
         val partial = File(parent, ".thor-${UUID.randomUUID()}.partial")
         try {
             partial.outputStream().use { output ->
@@ -70,12 +70,12 @@ object IncomingFile {
 
     /** Exposes a fully verified hidden upload without copying multi-GB data again. */
     fun commitPartial(partial: File, target: File) {
-        if (!partial.isFile) throw IOException("Teildatei fehlt")
-        val parent = target.parentFile ?: throw IOException("Zielordner fehlt")
+        if (!partial.isFile) throw IOException("Partial file is missing")
+        val parent = target.parentFile ?: throw IOException("Target folder is missing")
         if (!parent.isDirectory && !parent.mkdirs()) {
-            throw IOException("Zielordner konnte nicht angelegt werden")
+            throw IOException("Target folder could not be created")
         }
-        if (target.exists()) throw IOException("Zieldatei existiert bereits")
+        if (target.exists()) throw IOException("Target file already exists")
         moveWithoutReplacing(partial, target)
     }
 

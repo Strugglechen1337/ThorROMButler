@@ -22,7 +22,7 @@ import java.util.zip.ZipFile
 object LibraryHealthInspector {
 
     fun inspectReferences(files: List<File>): List<LibraryReferenceIssue> = files
-        .filter { it.extension.equals("m3u", true) || it.extension.equals("cue", true) }
+        .filter { it.extension.lowercase() in RomFileGrouper.DESCRIPTOR_EXTENSIONS }
         .mapNotNull(::inspectReference)
         .sortedBy { it.filePath.lowercase() }
 
@@ -78,7 +78,6 @@ object LibraryHealthInspector {
     fun backupHealth(
         romBase: File,
         backupPath: String?,
-        newestLibraryFileMillis: Long,
     ): LibraryBackupHealth {
         if (backupPath.isNullOrBlank()) {
             return LibraryBackupHealth(LibraryBackupState.NOT_CONFIGURED)
@@ -92,17 +91,19 @@ object LibraryHealthInspector {
         }.getOrDefault(false)
         val state = when {
             !sourceMatches -> LibraryBackupState.DIFFERENT_LIBRARY
-            manifest.createdAtMillis < newestLibraryFileMillis -> LibraryBackupState.OUTDATED
+            // Compare the files themselves: a sorted-in ROM keeps its old date,
+            // so timestamps cannot tell whether it has been backed up.
+            LibraryBackup.hasPendingChanges(romBase, folder) -> LibraryBackupState.OUTDATED
             else -> LibraryBackupState.CURRENT
         }
         return LibraryBackupHealth(state, manifest.createdAtMillis)
     }
 
     private fun inspectReference(file: File): LibraryReferenceIssue? {
-        val type = if (file.extension.equals("m3u", true)) {
-            LibraryReferenceType.M3U
-        } else {
-            LibraryReferenceType.CUE
+        val type = when (file.extension.lowercase()) {
+            "m3u" -> LibraryReferenceType.M3U
+            "gdi" -> LibraryReferenceType.GDI
+            else -> LibraryReferenceType.CUE
         }
         if (file.length() > MAX_DESCRIPTOR_BYTES) {
             return LibraryReferenceIssue(file.absolutePath, type, LibraryReferenceProblem.UNREADABLE)
@@ -112,10 +113,7 @@ object LibraryHealthInspector {
         } catch (_: Exception) {
             return LibraryReferenceIssue(file.absolutePath, type, LibraryReferenceProblem.UNREADABLE)
         }
-        val references = when (type) {
-            LibraryReferenceType.M3U -> RomFileGrouper.parsePlaylistReferences(content)
-            LibraryReferenceType.CUE -> RomFileGrouper.parseCueReferences(content)
-        }
+        val references = RomFileGrouper.parseReferences(file.extension, content)
         if (references.isEmpty()) {
             return LibraryReferenceIssue(file.absolutePath, type, LibraryReferenceProblem.EMPTY)
         }

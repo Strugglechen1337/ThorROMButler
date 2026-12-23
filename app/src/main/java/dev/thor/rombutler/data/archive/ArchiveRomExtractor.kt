@@ -1,9 +1,11 @@
 package dev.thor.rombutler.data.archive
 
+import dev.thor.rombutler.R
 import dev.thor.rombutler.data.files.ArchiveTrash
 import dev.thor.rombutler.di.IoDispatcher
 import dev.thor.rombutler.domain.model.ArchiveType
 import dev.thor.rombutler.domain.repository.RomExtractor
+import dev.thor.rombutler.domain.text.UserFacingException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.currentCoroutineContext
@@ -14,6 +16,7 @@ import java.io.FileOutputStream
 import java.io.IOException
 import java.util.Properties
 import java.util.UUID
+import java.util.concurrent.ConcurrentHashMap
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -37,6 +40,15 @@ class ArchiveRomExtractor @Inject constructor(
     @param:IoDispatcher private val ioDispatcher: CoroutineDispatcher,
 ) : RomExtractor {
 
+    /**
+     * Folders already checked for leftovers of a killed process. The check
+     * lists the whole folder, which is slow for thousands of ROMs, and nothing
+     * new can turn up during a run: failed groups clean up after themselves.
+     */
+    private val recoveredDirs = ConcurrentHashMap.newKeySet<String>()
+
+    override fun startRun() = recoveredDirs.clear()
+
     override suspend fun extractGroup(
         archivePath: String,
         archiveType: ArchiveType,
@@ -51,7 +63,7 @@ class ArchiveRomExtractor @Inject constructor(
             runCatching {
                 val archiveFile = File(archivePath)
                 if (!archiveFile.isFile) {
-                    throw IOException("Quellarchiv nicht gefunden: $archivePath")
+                    throw UserFacingException(R.string.error_source_archive_missing, archivePath)
                 }
                 val dir = prepareTargetDir(targetDir, expectedBytes)
 
@@ -99,7 +111,7 @@ class ArchiveRomExtractor @Inject constructor(
             runCatching {
                 val sources = sourcePaths.map { path ->
                     File(path).also {
-                        if (!it.isFile) throw IOException("Quelldatei nicht gefunden: $path")
+                        if (!it.isFile) throw UserFacingException(R.string.error_source_file_missing, path)
                     }
                 }
                 val dir = prepareTargetDir(targetDir, expectedBytes = sources.sumOf { it.length() })
@@ -134,7 +146,7 @@ class ArchiveRomExtractor @Inject constructor(
                     // committed. The group can therefore still be fully restored.
                     for (item in prepared.filterNot { it.sourceMovedToStage }) {
                         if (!item.source.delete()) {
-                            throw IOException("Quelle konnte nicht gelöscht werden: ${item.source.absolutePath}")
+                            throw UserFacingException(R.string.error_source_not_deleted, item.source.absolutePath)
                         }
                     }
 
@@ -173,14 +185,16 @@ class ArchiveRomExtractor @Inject constructor(
     private fun prepareTargetDir(targetDir: String, expectedBytes: Long): File {
         val dir = File(targetDir)
         if (!dir.isDirectory && !dir.mkdirs()) {
-            throw IOException("Zielordner konnte nicht angelegt werden: $targetDir")
+            throw UserFacingException(R.string.error_folder_not_created, targetDir)
         }
-        recoverInterruptedTransactions(dir)
+        if (recoveredDirs.add(dir.absolutePath)) recoverInterruptedTransactions(dir)
         if (expectedBytes > 0) {
             val usable = dir.usableSpace
             if (usable in 1 until expectedBytes + SPACE_MARGIN_BYTES) {
-                throw IOException(
-                    "Zu wenig Speicherplatz: benötigt ${expectedBytes / MB} MB, frei ${usable / MB} MB",
+                throw UserFacingException(
+                    R.string.error_storage_full,
+                    expectedBytes / MB,
+                    usable / MB,
                 )
             }
         }
@@ -191,13 +205,14 @@ class ArchiveRomExtractor @Inject constructor(
     private fun validateTargets(targets: Collection<File>, replaceExisting: Boolean) {
         val duplicateNames = targets.groupBy { it.name.lowercase() }.filterValues { it.size > 1 }
         if (duplicateNames.isNotEmpty()) {
-            throw IOException(
-                "Mehrere Archiveinträge haben denselben Dateinamen: ${duplicateNames.keys.first()}",
+            throw UserFacingException(
+                R.string.error_duplicate_entries,
+                duplicateNames.keys.first(),
             )
         }
         for (target in targets) {
             if (target.exists() && !replaceExisting) {
-                throw IOException("Ziel existiert bereits: ${target.absolutePath}")
+                throw UserFacingException(R.string.error_target_exists, target.absolutePath)
             }
         }
     }
@@ -210,12 +225,13 @@ class ArchiveRomExtractor @Inject constructor(
         for (item in items) {
             if (!item.target.exists()) continue
             if (!replaceExisting) {
-                throw IOException("Ziel existiert bereits: ${item.target.absolutePath}")
+                throw UserFacingException(R.string.error_target_exists, item.target.absolutePath)
             }
             val backup = backupFileFor(item.target)
             if (!item.target.renameTo(backup)) {
-                throw IOException(
-                    "Vorhandene Datei konnte nicht gesichert werden: ${item.target.absolutePath}",
+                throw UserFacingException(
+                    R.string.error_target_not_backed_up,
+                    item.target.absolutePath,
                 )
             }
             item.backup = backup
@@ -223,8 +239,9 @@ class ArchiveRomExtractor @Inject constructor(
 
         for (item in items) {
             if (!item.staged.renameTo(item.target)) {
-                throw IOException(
-                    "Temporäre Datei konnte nicht übernommen werden: ${item.target.absolutePath}",
+                throw UserFacingException(
+                    R.string.error_target_not_written,
+                    item.target.absolutePath,
                 )
             }
             item.committed = true
@@ -308,7 +325,7 @@ class ArchiveRomExtractor @Inject constructor(
                 output.fd.sync()
             }
             if (!journalTemp.renameTo(journal)) {
-                throw IOException("Transaktionsjournal konnte nicht angelegt werden")
+                throw UserFacingException(R.string.error_target_not_written, target.absolutePath)
             }
         } catch (error: Throwable) {
             journalTemp.delete()
@@ -361,14 +378,14 @@ class ArchiveRomExtractor @Inject constructor(
             }
             val stagedName = properties.getProperty(JOURNAL_STAGED_NAME)
                 ?.takeIf { '/' !in it && '\\' !in it }
-                ?: throw IOException("Ungültiger Staging-Name")
+                ?: throw IOException("Invalid staged name")
             val staged = File(dir, stagedName)
             val target = File(
                 properties.getProperty(JOURNAL_TARGET_PATH)
-                    ?: throw IOException("Ziel im Transaktionsjournal fehlt"),
+                    ?: throw IOException("Journal has no target"),
             )
             if (target.parentFile?.canonicalFile != dir.canonicalFile) {
-                throw IOException("Ziel liegt außerhalb des Transaktionsordners")
+                throw IOException("Target is outside of the journal folder")
             }
 
             when (properties.getProperty(JOURNAL_KIND)) {
@@ -378,7 +395,7 @@ class ArchiveRomExtractor @Inject constructor(
                     target = target,
                     sourcePath = properties.getProperty(JOURNAL_SOURCE_PATH),
                 )
-                else -> throw IOException("Unbekannte Transaktionsart")
+                else -> throw IOException("Unknown journal kind")
             }
             journal.delete()
         }
@@ -388,19 +405,19 @@ class ArchiveRomExtractor @Inject constructor(
     private fun recoverInterruptedMove(staged: File, target: File, sourcePath: String?) {
         if (!staged.isFile) return
         val source = sourcePath?.let(::File)
-            ?: throw IOException("Quelle im Transaktionsjournal fehlt")
+            ?: throw IOException("Journal has no source")
         when {
             target.isFile || source.isFile -> deleteRecoveredFile(staged)
             else -> {
                 source.parentFile?.let { parent ->
                     if (!parent.isDirectory && !parent.mkdirs()) {
-                        throw IOException("Quellordner konnte nicht wiederhergestellt werden")
+                        throw IOException("Source folder could not be restored")
                     }
                 }
                 if (!staged.renameTo(source)) {
                     copyVerified(staged, source) {}
                     if (!staged.delete()) {
-                        throw IOException("Temporäre Quelldatei konnte nicht entfernt werden")
+                        throw IOException("Staged source could not be removed")
                     }
                 }
             }
@@ -409,7 +426,7 @@ class ArchiveRomExtractor @Inject constructor(
 
     private fun deleteRecoveredFile(file: File) {
         if (file.exists() && !file.delete()) {
-            throw IOException("Temporäre Datei konnte nicht entfernt werden: ${file.absolutePath}")
+            throw IOException("Staged file could not be removed: ${file.absolutePath}")
         }
     }
 
@@ -425,7 +442,7 @@ class ArchiveRomExtractor @Inject constructor(
                 }
             }
             if (target.length() != source.length()) {
-                throw IOException("Kopie unvollständig (Größe weicht ab)")
+                throw UserFacingException(R.string.error_copy_incomplete)
             }
         } catch (e: Exception) {
             target.delete()
@@ -435,14 +452,15 @@ class ArchiveRomExtractor @Inject constructor(
 
     private fun Throwable.toUserFacingExtractionError(): Throwable =
         when (this) {
-            is OutOfMemoryError -> IOException(
-                "Zu wenig Arbeitsspeicher beim Entpacken. Das Archiv nutzt vermutlich eine sehr große 7z/LZMA2-Kompression. Bitte mit der neuen Version erneut versuchen oder das Archiv am PC als ZIP/7z mit kleinerem Dictionary neu packen.",
-                this,
+            is OutOfMemoryError -> UserFacingException(
+                R.string.error_extract_memory,
+                cause = this,
             )
 
-            is org.apache.commons.compress.MemoryLimitException -> IOException(
-                "7z-Archiv benötigt zu viel Arbeitsspeicher (${memoryNeededInKb / 1024} MB). Bitte am PC mit kleinerem Dictionary neu packen.",
-                this,
+            is org.apache.commons.compress.MemoryLimitException -> UserFacingException(
+                R.string.error_seven_zip_memory,
+                memoryNeededInKb / 1024,
+                cause = this,
             )
 
             else -> this

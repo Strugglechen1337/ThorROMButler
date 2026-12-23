@@ -1,11 +1,13 @@
 package dev.thor.rombutler.extraction
 
+import dev.thor.rombutler.R
 import dev.thor.rombutler.di.IoDispatcher
 import dev.thor.rombutler.domain.model.ArchiveType
 import dev.thor.rombutler.domain.model.LogLevel
 import dev.thor.rombutler.domain.library.M3uPlaylists
 import dev.thor.rombutler.domain.model.UndoInfo
 import dev.thor.rombutler.domain.model.UndoKind
+import dev.thor.rombutler.domain.text.UserTexts
 import dev.thor.rombutler.domain.verification.DatIndex
 import dev.thor.rombutler.domain.verification.VerificationRepository
 import dev.thor.rombutler.domain.repository.LogRepository
@@ -96,6 +98,7 @@ class ExtractionManager @Inject constructor(
     private val logRepository: LogRepository,
     private val verificationRepository: VerificationRepository,
     @IoDispatcher ioDispatcher: CoroutineDispatcher,
+    private val texts: UserTexts,
 ) {
     private val scope = CoroutineScope(SupervisorJob() + ioDispatcher)
     private var runJob: Job? = null
@@ -124,6 +127,7 @@ class ExtractionManager @Inject constructor(
         serviceLauncher.launch()
 
         runJob = scope.launch {
+            romExtractor.startRun()
             // DAT verification is optional: empty index = feature disabled
             val datIndex = runCatching { verificationRepository.index() }
                 .getOrDefault(DatIndex.EMPTY)
@@ -213,13 +217,18 @@ class ExtractionManager @Inject constructor(
                             }
                             logRepository.append(
                                 LogLevel.SUCCESS,
-                                "${task.primaryName} → ${task.targetDir} (${files.size} Datei(en))" +
-                                    outcome.logSuffix,
+                                texts.plural(
+                                    R.plurals.log_sorted,
+                                    files.size,
+                                    task.primaryName,
+                                    task.targetDir,
+                                    files.size,
+                                ) + outcome.logSuffix,
                                 undo = undo,
                             )
                         }.onFailure { error ->
                             failed++
-                            val message = error.message ?: "Unbekannter Fehler"
+                            val message = texts.describe(error)
                             failures += ExtractionFailure(
                                 taskId = task.id,
                                 taskName = task.primaryName,
@@ -251,8 +260,11 @@ class ExtractionManager @Inject constructor(
                         for (created in M3uPlaylists.generate(java.io.File(dir))) {
                             logRepository.append(
                                 LogLevel.INFO,
-                                "Playlist angelegt: ${created.playlist.name} " +
-                                    "(${created.discCount} Discs)",
+                                texts.get(
+                                    R.string.log_playlist_created,
+                                    created.playlist.name,
+                                    created.discCount,
+                                ),
                             )
                         }
                     }
@@ -261,7 +273,7 @@ class ExtractionManager @Inject constructor(
                 if (cancelled) {
                     logRepository.append(
                         LogLevel.INFO,
-                        "Abgebrochen: ${cancelledTaskName ?: "Einsortieren"}",
+                        texts.get(R.string.log_cancelled, cancelledTaskName ?: tasks.first().primaryName),
                     )
                 }
 
@@ -276,16 +288,19 @@ class ExtractionManager @Inject constructor(
                             if (removed) {
                                 logRepository.append(
                                     LogLevel.INFO,
-                                    if (trashInsteadOfDelete) {
-                                        "Quellarchiv in Papierkorb verschoben: ${cleanup.archiveFileName}"
-                                    } else {
-                                        "Quellarchiv gelöscht: ${cleanup.archiveFileName}"
-                                    },
+                                    texts.get(
+                                        if (trashInsteadOfDelete) {
+                                            R.string.log_archive_trashed
+                                        } else {
+                                            R.string.log_archive_deleted
+                                        },
+                                        cleanup.archiveFileName,
+                                    ),
                                 )
                             } else {
                                 logRepository.append(
                                     LogLevel.ERROR,
-                                    "Quellarchiv konnte nicht gelöscht werden: ${cleanup.archiveFileName}",
+                                    texts.get(R.string.log_archive_not_deleted, cleanup.archiveFileName),
                                 )
                             }
                         }
@@ -333,9 +348,9 @@ class ExtractionManager @Inject constructor(
             }
         }
         val verdict = when {
-            unknown == 0 && verified > 0 -> " · ✓ verifizierter Dump"
-            verified == 0 && unknown > 0 -> " · ⚠ nicht im DAT"
-            verified > 0 -> " · ✓ $verified/${verified + unknown} verifiziert"
+            unknown == 0 && verified > 0 -> SEPARATOR + texts.get(R.string.log_dat_verified)
+            verified == 0 && unknown > 0 -> SEPARATOR + texts.get(R.string.log_dat_unknown)
+            verified > 0 -> SEPARATOR + texts.get(R.string.log_dat_partly, verified, verified + unknown)
             else -> ""
         }
 
@@ -353,7 +368,7 @@ class ExtractionManager @Inject constructor(
         }
         return PostProcessOutcome(
             files = listOf(renamed.absolutePath),
-            logSuffix = "$verdict · umbenannt: ${renamed.name}",
+            logSuffix = verdict + SEPARATOR + texts.get(R.string.log_renamed, renamed.name),
         )
     }
 
@@ -380,5 +395,9 @@ class ExtractionManager @Inject constructor(
         if (_state.value is ExtractionRunState.Finished) {
             _state.value = ExtractionRunState.Idle
         }
+    }
+
+    private companion object {
+        const val SEPARATOR = " · "
     }
 }

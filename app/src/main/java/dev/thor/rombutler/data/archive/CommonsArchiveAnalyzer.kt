@@ -1,15 +1,19 @@
 package dev.thor.rombutler.data.archive
 
+import dev.thor.rombutler.R
 import dev.thor.rombutler.di.IoDispatcher
 import dev.thor.rombutler.domain.detection.BiosDetector
 import dev.thor.rombutler.domain.detection.DetectionEngine
 import dev.thor.rombutler.domain.detection.RomFileGrouper
 import dev.thor.rombutler.domain.model.ArchiveAnalysis
 import dev.thor.rombutler.domain.model.ArchiveMember
+import dev.thor.rombutler.domain.model.ArchiveType
 import dev.thor.rombutler.domain.model.Confidence
 import dev.thor.rombutler.domain.model.DetectedRom
 import dev.thor.rombutler.domain.model.RomArchive
 import dev.thor.rombutler.domain.repository.ArchiveAnalyzer
+import dev.thor.rombutler.domain.text.UserFacingException
+import dev.thor.rombutler.domain.text.UserTexts
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.runInterruptible
 import java.io.File
@@ -32,6 +36,7 @@ class CommonsArchiveAnalyzer @Inject constructor(
     private val engine: DetectionEngine,
     private val biosDetector: BiosDetector,
     @param:IoDispatcher private val ioDispatcher: CoroutineDispatcher,
+    private val texts: UserTexts,
 ) : ArchiveAnalyzer {
 
     // runInterruptible: on timeout/rescan the blocked read is interrupted
@@ -151,12 +156,23 @@ class CommonsArchiveAnalyzer @Inject constructor(
                 }
                 .sortedBy { it.group.primary.lowercase() }
 
+            // Arcade sets are full of `.bin`/`.rom` chip dumps. Splitting them would
+            // destroy the set, so such an archive is offered as one item instead.
+            val keepWhole = archive.type == ArchiveType.ZIP && looksLikeChipSet(roms, otherExtensions)
+            val separateRoms = if (keepWhole) emptyList() else roms
+
             ArchiveAnalysis.Success(
                 archive = archive,
-                roms = roms,
+                roms = separateRoms,
                 ignoredBiosCount = biosEntries.size,
-                otherExtensions = otherExtensions,
-                fallbackMembers = if (roms.isEmpty()) {
+                otherExtensions = if (keepWhole) {
+                    (otherExtensions + CHIP_DUMP_EXTENSIONS.filter { chip ->
+                        romEntries.any { it.path.substringAfterLast('.', "").equals(chip, true) }
+                    }).sorted()
+                } else {
+                    otherExtensions
+                },
+                fallbackMembers = if (separateRoms.isEmpty()) {
                     gameCandidates.map { ArchiveMember(it.path, it.sizeBytes) }
                 } else {
                     emptyList()
@@ -171,21 +187,32 @@ class CommonsArchiveAnalyzer @Inject constructor(
         }
     }
 
-    /** Maps library throwables to actionable German messages. */
+    /**
+     * Nothing but unidentified chip dumps, and either several of them or
+     * further files that are no documentation: typical for MAME/FBNeo sets.
+     */
+    private fun looksLikeChipSet(roms: List<DetectedRom>, otherExtensions: List<String>): Boolean =
+        roms.isNotEmpty() &&
+            roms.all {
+                it.detection.confidence == Confidence.UNKNOWN &&
+                    it.group.primary.substringAfterLast('.', "").lowercase() in CHIP_DUMP_EXTENSIONS
+            } &&
+            (roms.size > 1 || otherExtensions.any { it !in DOCUMENTATION_EXTENSIONS })
+
+    /** Maps library throwables to actionable messages. */
     private fun Throwable.toUserMessage(): String {
         val name = javaClass.simpleName
         return when {
-            this is OutOfMemoryError -> "Zu wenig Arbeitsspeicher für die Analyse – " +
-                "Archiv nutzt vermutlich sehr große 7z/LZMA2-Kompression. Am PC mit " +
-                "kleinerem Dictionary (z. B. 32 MB) neu packen."
+            this is OutOfMemoryError -> texts.get(R.string.error_analysis_memory)
 
             this is org.apache.commons.compress.MemoryLimitException ->
-                "7z-Archiv braucht zu viel Arbeitsspeicher (${memoryNeededInKb / 1024} MB). " +
-                    "Am PC mit kleinerem Dictionary neu packen."
+                texts.get(R.string.error_seven_zip_memory, memoryNeededInKb / 1024)
 
             this is org.apache.commons.compress.PasswordRequiredException ||
                 "Encrypted" in name || "Password" in name ->
-                "Archiv ist passwortgeschützt"
+                texts.get(R.string.error_archive_password)
+
+            this is UserFacingException -> texts.describe(this)
 
             else -> message ?: name
         }
@@ -215,6 +242,10 @@ class CommonsArchiveAnalyzer @Inject constructor(
     companion object {
         /** Upper bound for cue/m3u text entries — larger files are no sheets. */
         private const val MAX_TEXT_BYTES = 64L * 1024
+
+        private val CHIP_DUMP_EXTENSIONS = setOf("bin", "rom")
+        private val DOCUMENTATION_EXTENSIONS =
+            setOf("txt", "nfo", "diz", "sfv", "jpg", "jpeg", "png", "pdf", "htm", "html", "url", "xml")
 
         private fun String.entryFileName(): String =
             replace('\\', '/').substringAfterLast('/')

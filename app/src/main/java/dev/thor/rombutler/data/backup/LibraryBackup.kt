@@ -16,11 +16,13 @@ data class PlannedFile(val relativePath: String, val sizeBytes: Long)
  * @property filesToCopy files missing at the target (or size mismatch).
  * @property skippedExisting files already present with identical size.
  * @property bytesToCopy sum of [filesToCopy] sizes for progress/preflight.
+ * @property skippedBytes total size of the files already present.
  */
 data class BackupPlan(
     val filesToCopy: List<PlannedFile>,
     val skippedExisting: Int,
     val bytesToCopy: Long,
+    val skippedBytes: Long = 0,
 )
 
 /** Outcome of a copy run. */
@@ -62,17 +64,35 @@ object LibraryBackup {
     fun plan(source: File, target: File, replaceChanged: Boolean = true): BackupPlan {
         val files = mutableListOf<PlannedFile>()
         var skipped = 0
+        var skippedBytes = 0L
         var bytes = 0L
         walk(source, prefix = "") { relativePath, file ->
             val existing = File(target, relativePath)
             if (existing.isFile && (existing.length() == file.length() || !replaceChanged)) {
                 skipped++
+                skippedBytes += existing.length()
             } else {
                 files += PlannedFile(relativePath, file.length())
                 bytes += file.length()
             }
         }
-        return BackupPlan(files, skipped, bytes)
+        return BackupPlan(files, skipped, bytes, skippedBytes)
+    }
+
+    /** Whether a backup from [source] to [target] would copy anything; stops at the first hit. */
+    fun hasPendingChanges(source: File, target: File): Boolean {
+        for (child in source.listFiles().orEmpty()) {
+            if (child.name.startsWith(".")) continue
+            val copy = File(target, child.name)
+            val pending = when {
+                child.isDirectory -> hasPendingChanges(child, copy)
+                child.isFile && child.name != MANIFEST_NAME ->
+                    !copy.isFile || copy.length() != child.length()
+                else -> false
+            }
+            if (pending) return true
+        }
+        return false
     }
 
     /**
@@ -146,9 +166,9 @@ object LibraryBackup {
         onBytesCopied: (Long) -> Unit,
         isCancelled: () -> Boolean,
     ): Boolean {
-        val parent = to.parentFile ?: throw IOException("Zielordner nicht ermittelbar")
+        val parent = to.parentFile ?: throw IOException("Target has no folder")
         if (!parent.isDirectory && !parent.mkdirs()) {
-            throw IOException("Zielordner konnte nicht angelegt werden: $parent")
+            throw IOException("Target folder could not be created: $parent")
         }
         val temp = File(parent, ".thor-backup-${to.name}.partial")
         try {
@@ -165,10 +185,10 @@ object LibraryBackup {
                 }
             }
             if (temp.length() != from.length()) {
-                throw IOException("Kopie unvollständig: ${to.name}")
+                throw IOException("Copy is incomplete: ${to.name}")
             }
             if (to.exists() && !to.delete()) {
-                throw IOException("Vorhandene Datei nicht ersetzbar: ${to.name}")
+                throw IOException("Existing file could not be replaced: ${to.name}")
             }
             try {
                 Files.move(temp.toPath(), to.toPath(), StandardCopyOption.ATOMIC_MOVE)

@@ -24,7 +24,7 @@ class RomFolderManager @Inject constructor(
 
     private suspend fun baseDir(): File {
         val base = settingsRepository.settings.first().romBasePath
-        check(!base.isNullOrBlank()) { "ROM-Basisordner ist nicht konfiguriert" }
+        check(!base.isNullOrBlank()) { "ROM folder is not configured" }
         return File(base)
     }
 
@@ -47,7 +47,7 @@ class RomFolderManager @Inject constructor(
             runCatching {
                 val folder = File(baseDir(), folderNameFor(system))
                 if (!folder.isDirectory && !folder.mkdirs()) {
-                    throw IOException("Ordner konnte nicht angelegt werden: ${folder.absolutePath}")
+                    throw IOException("Folder could not be created: ${folder.absolutePath}")
                 }
                 folder.absolutePath
             }

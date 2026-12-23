@@ -1,5 +1,6 @@
 package dev.thor.rombutler.data.files
 
+import dev.thor.rombutler.R
 import dev.thor.rombutler.di.IoDispatcher
 import dev.thor.rombutler.domain.detection.BiosDetector
 import dev.thor.rombutler.domain.model.LogLevel
@@ -7,6 +8,7 @@ import dev.thor.rombutler.domain.model.UndoInfo
 import dev.thor.rombutler.domain.model.UndoKind
 import dev.thor.rombutler.domain.repository.LogRepository
 import dev.thor.rombutler.domain.repository.SettingsRepository
+import dev.thor.rombutler.domain.text.UserTexts
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
@@ -29,6 +31,7 @@ class BiosSorter @Inject constructor(
     private val settingsRepository: SettingsRepository,
     private val biosDetector: BiosDetector,
     private val logRepository: LogRepository,
+    private val texts: UserTexts,
     @param:IoDispatcher private val ioDispatcher: CoroutineDispatcher,
 ) {
 
@@ -103,7 +106,7 @@ class BiosSorter @Inject constructor(
         if (result.moved.isNotEmpty()) {
             logRepository.append(
                 LogLevel.SUCCESS,
-                "BIOS einsortiert: ${result.moved.size} Datei(en) → $target",
+                texts.plural(R.plurals.log_bios_sorted, result.moved.size, result.moved.size, target),
                 undo = UndoInfo(
                     kind = UndoKind.MOVED,
                     createdFiles = result.moved.map { it.second },
@@ -114,7 +117,7 @@ class BiosSorter @Inject constructor(
         if (result.failed.isNotEmpty()) {
             logRepository.append(
                 LogLevel.ERROR,
-                "BIOS-Einsortierung: ${result.failed.size} Datei(en) fehlgeschlagen",
+                texts.plural(R.plurals.log_bios_failed, result.failed.size, result.failed.size),
             )
         }
         result

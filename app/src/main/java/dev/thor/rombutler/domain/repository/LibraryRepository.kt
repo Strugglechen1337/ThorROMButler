@@ -3,7 +3,7 @@ package dev.thor.rombutler.domain.repository
 import dev.thor.rombutler.domain.model.DetectedRom
 import dev.thor.rombutler.domain.library.VariantRecommendation
 
-/** Per-system statistics of the ROM library. */
+/** Per-system statistics; [romCount] counts games, so `.cue` + `.bin` is one. */
 data class SystemStat(
     val systemId: String,
     val displayName: String,
@@ -42,9 +42,9 @@ data class ExactDuplicateReport(
 )
 
 /** Text descriptor whose referenced game files are checked by the doctor. */
-enum class LibraryReferenceType { M3U, CUE }
+enum class LibraryReferenceType { M3U, CUE, GDI }
 
-/** Why a playlist or cue sheet needs attention. */
+/** Why a playlist, cue or gdi sheet needs attention. */
 enum class LibraryReferenceProblem { EMPTY, MISSING_FILES, UNREADABLE }
 
 data class LibraryReferenceIssue(

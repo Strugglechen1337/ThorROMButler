@@ -22,19 +22,21 @@ import androidx.compose.material.icons.filled.Error
 import androidx.compose.material.icons.filled.HistoryToggleOff
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Share
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -46,6 +48,8 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.thor.rombutler.R
 import dev.thor.rombutler.domain.model.LogEntry
 import dev.thor.rombutler.domain.model.LogLevel
+import dev.thor.rombutler.ui.components.IconButton
+import dev.thor.rombutler.ui.components.TextButton
 import dev.thor.rombutler.ui.components.formatDateTime
 import dev.thor.rombutler.ui.components.thorFocusable
 
@@ -61,6 +65,29 @@ fun LogScreen(
     val entries by viewModel.entries.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val resources = LocalResources.current
+    var confirmClear by remember { mutableStateOf(false) }
+
+    if (confirmClear) {
+        // The log also holds the undo data, so clearing it is final
+        AlertDialog(
+            onDismissRequest = { confirmClear = false },
+            title = { Text(stringResource(R.string.log_clear_confirm_title)) },
+            text = { Text(stringResource(R.string.log_clear_confirm_text)) },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        confirmClear = false
+                        viewModel.clearLog()
+                    },
+                ) { Text(stringResource(R.string.log_clear)) }
+            },
+            dismissButton = {
+                TextButton(onClick = { confirmClear = false }) {
+                    Text(stringResource(R.string.action_cancel))
+                }
+            },
+        )
+    }
 
     Scaffold(
         modifier = Modifier.fillMaxSize(),
@@ -98,7 +125,7 @@ fun LogScreen(
                                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
                         }
-                        IconButton(onClick = viewModel::clearLog) {
+                        IconButton(onClick = { confirmClear = true }) {
                             Icon(
                                 imageVector = Icons.Filled.Delete,
                                 contentDescription = stringResource(R.string.log_clear),

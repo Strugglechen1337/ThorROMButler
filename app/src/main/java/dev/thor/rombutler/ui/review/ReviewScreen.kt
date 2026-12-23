@@ -3,6 +3,7 @@ package dev.thor.rombutler.ui.review
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -25,24 +26,20 @@ import androidx.compose.material.icons.filled.CreateNewFolder
 import androidx.compose.material.icons.filled.DoneAll
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.FolderOpen
-import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
@@ -53,6 +50,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.res.pluralStringResource
@@ -66,10 +64,17 @@ import dev.thor.rombutler.R
 import dev.thor.rombutler.domain.model.ArchiveType
 import dev.thor.rombutler.domain.model.Confidence
 import dev.thor.rombutler.domain.model.MatchSource
+import dev.thor.rombutler.ui.components.Button
 import dev.thor.rombutler.ui.components.ConfidenceChip
+import dev.thor.rombutler.ui.components.IconButton
+import dev.thor.rombutler.ui.components.OutlinedButton
 import dev.thor.rombutler.ui.components.SystemPickerDialog
+import dev.thor.rombutler.ui.components.TextButton
+import dev.thor.rombutler.ui.components.focusList
 import dev.thor.rombutler.ui.components.formatFileSize
 import dev.thor.rombutler.ui.components.goldGlow
+import dev.thor.rombutler.ui.components.listAbove
+import dev.thor.rombutler.ui.components.listBelow
 import dev.thor.rombutler.ui.components.neonGlow
 import dev.thor.rombutler.ui.components.thorFocusable
 import java.io.File
@@ -88,6 +93,12 @@ fun ReviewScreen(
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val snackbarHostState = remember { SnackbarHostState() }
+
+    // Nothing to review after a process restart: return to the previous
+    // screen, which scans again, instead of showing an empty list.
+    LaunchedEffect(state.sessionLost) {
+        if (state.sessionLost) onBack()
+    }
 
     // Existing installs never ran the (new) setup notification prompt —
     // ask here so the extraction progress notification is visible.
@@ -158,11 +169,15 @@ fun ReviewScreen(
         )
     }
 
+    val listFocus = remember { FocusRequester() }
+    val barTarget = listFocus.takeIf { state.items.isNotEmpty() }
+
     Scaffold(
         modifier = Modifier.fillMaxSize(),
         snackbarHost = { SnackbarHost(snackbarHostState) },
         topBar = {
             TopAppBar(
+                modifier = Modifier.listBelow(barTarget),
                 title = { Text(stringResource(R.string.review_title)) },
                 navigationIcon = {
                     IconButton(onClick = onBack) {
@@ -202,6 +217,7 @@ fun ReviewScreen(
                 onCreateFolders = viewModel::createMissingFolders,
                 onMove = viewModel::extractAssigned,
                 onCancel = viewModel::cancelExtraction,
+                modifier = Modifier.listAbove(barTarget),
             )
         },
     ) { innerPadding ->
@@ -210,6 +226,7 @@ fun ReviewScreen(
             columns = GridCells.Adaptive(minSize = 340.dp),
             modifier = Modifier
                 .fillMaxSize()
+                .focusList(listFocus)
                 .background(
                     androidx.compose.ui.graphics.Brush.verticalGradient(
                         colors = listOf(
@@ -276,124 +293,163 @@ private fun ReviewBottomBar(
     onCreateFolders: () -> Unit,
     onMove: () -> Unit,
     onCancel: () -> Unit,
+    modifier: Modifier = Modifier,
 ) {
     // Full width + system-bar padding: the bar must not shrink to its text
     // nor sit under the gesture handle (edge-to-edge).
     Surface(
-        modifier = Modifier.fillMaxWidth(),
+        modifier = modifier.fillMaxWidth(),
         color = MaterialTheme.colorScheme.surfaceContainerHigh,
         tonalElevation = 3.dp,
     ) {
-        Column(modifier = Modifier.navigationBarsPadding().padding(16.dp)) {
-            Text(
-                text = stringResource(
-                    R.string.review_assigned_count,
-                    state.assignedCount,
-                    state.items.size,
-                ),
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            if (state.missingFolderCount > 0 || state.creatingFolders) {
-                Spacer(Modifier.height(10.dp))
-                OutlinedButton(
-                    onClick = onCreateFolders,
-                    enabled = !state.creatingFolders,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(48.dp),
-                ) {
-                    if (state.creatingFolders) {
-                        CircularProgressIndicator(
-                            modifier = Modifier.size(18.dp),
-                            strokeWidth = 2.dp,
-                            color = MaterialTheme.colorScheme.primary,
-                        )
-                    } else {
-                        Icon(
-                            imageVector = Icons.Filled.CreateNewFolder,
-                            contentDescription = null,
-                            modifier = Modifier.size(20.dp),
-                        )
-                        Spacer(Modifier.width(8.dp))
-                        Text(stringResource(R.string.review_create_folders))
-                    }
-                }
-            }
-            val movableCount = state.processableCount
-            if (state.moving) {
-                // Live progress: bar (byte-based) + "ROM x von y: name"
-                Spacer(Modifier.height(12.dp))
-                val progress = state.progress
-                LinearProgressIndicator(
-                    progress = { progress?.fraction ?: 0f },
-                    modifier = Modifier.fillMaxWidth(),
-                    color = MaterialTheme.colorScheme.primary,
-                    trackColor = MaterialTheme.colorScheme.surfaceContainerHighest,
+        BoxWithConstraints(modifier = Modifier.navigationBarsPadding()) {
+            val preflight = if (!state.moving && state.processableCount > 0) computePreflight(state) else null
+            val showFolders = state.missingFolderCount > 0 || state.creatingFolders
+            when {
+                state.moving -> MoveProgress(
+                    state = state,
+                    onCancel = onCancel,
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
                 )
-                Spacer(Modifier.height(6.dp))
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(
-                        text = if (progress != null) {
-                            stringResource(
-                                R.string.review_extract_progress,
-                                progress.currentIndex,
-                                progress.totalCount,
-                                progress.currentName,
-                            )
-                        } else {
-                            stringResource(R.string.review_moving)
-                        },
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f),
-                    )
-                    TextButton(onClick = onCancel) {
-                        Text(stringResource(R.string.action_cancel))
+
+                // Landscape is wide but low: one row leaves room for the list
+                maxWidth >= WIDE_BAR_MIN_WIDTH -> Row(
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        AssignedCount(state)
+                        if (preflight != null) PreflightHint(preflight)
+                    }
+                    if (showFolders) {
+                        CreateFoldersButton(state, onCreateFolders, Modifier.height(48.dp))
+                    }
+                    if (preflight != null) {
+                        MoveButton(state, preflight, onMove, Modifier.height(48.dp))
                     }
                 }
-            } else if (movableCount > 0) {
-                Spacer(Modifier.height(10.dp))
-                val preflight = computePreflight(state)
-                PreflightHint(preflight)
-                Spacer(Modifier.height(10.dp))
-                Button(
-                    onClick = onMove,
-                    enabled = !state.creatingFolders && !preflight.insufficient,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(52.dp)
-                        .goldGlow(),
+
+                else -> Column(
+                    modifier = Modifier.padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
-                    Icon(
-                        imageVector = Icons.AutoMirrored.Filled.DriveFileMove,
-                        contentDescription = null,
-                        modifier = Modifier.size(20.dp),
-                    )
-                    Spacer(Modifier.width(8.dp))
-                    Text(
-                        text = if (state.retryAvailable) {
-                            pluralStringResource(
-                                R.plurals.review_retry_failed_button,
-                                movableCount,
-                                movableCount,
-                            )
-                        } else {
-                            pluralStringResource(
-                                R.plurals.review_move_button,
-                                movableCount,
-                                movableCount,
-                            )
-                        },
-                        style = MaterialTheme.typography.labelLarge,
-                    )
+                    AssignedCount(state)
+                    if (showFolders) {
+                        CreateFoldersButton(
+                            state,
+                            onCreateFolders,
+                            Modifier.fillMaxWidth().height(48.dp),
+                        )
+                    }
+                    if (preflight != null) {
+                        Column { PreflightHint(preflight) }
+                        MoveButton(state, preflight, onMove, Modifier.fillMaxWidth().height(52.dp))
+                    }
                 }
             }
         }
     }
 }
+
+@Composable
+private fun AssignedCount(state: ReviewUiState) {
+    Text(
+        text = stringResource(R.string.review_assigned_count, state.assignedCount, state.items.size),
+        style = MaterialTheme.typography.bodyMedium,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+    )
+}
+
+@Composable
+private fun CreateFoldersButton(state: ReviewUiState, onClick: () -> Unit, modifier: Modifier) {
+    OutlinedButton(onClick = onClick, enabled = !state.creatingFolders, modifier = modifier) {
+        if (state.creatingFolders) {
+            CircularProgressIndicator(
+                modifier = Modifier.size(18.dp),
+                strokeWidth = 2.dp,
+                color = MaterialTheme.colorScheme.primary,
+            )
+        } else {
+            Icon(
+                imageVector = Icons.Filled.CreateNewFolder,
+                contentDescription = null,
+                modifier = Modifier.size(20.dp),
+            )
+            Spacer(Modifier.width(8.dp))
+            Text(stringResource(R.string.review_create_folders))
+        }
+    }
+}
+
+@Composable
+private fun MoveButton(
+    state: ReviewUiState,
+    preflight: Preflight,
+    onClick: () -> Unit,
+    modifier: Modifier,
+) {
+    val count = state.processableCount
+    Button(
+        onClick = onClick,
+        enabled = !state.creatingFolders && !preflight.insufficient,
+        modifier = modifier.goldGlow(),
+    ) {
+        Icon(
+            imageVector = Icons.AutoMirrored.Filled.DriveFileMove,
+            contentDescription = null,
+            modifier = Modifier.size(20.dp),
+        )
+        Spacer(Modifier.width(8.dp))
+        Text(
+            text = pluralStringResource(
+                if (state.retryAvailable) R.plurals.review_retry_failed_button else R.plurals.review_move_button,
+                count,
+                count,
+            ),
+            style = MaterialTheme.typography.labelLarge,
+        )
+    }
+}
+
+/** Live progress: bar (byte-based) + "ROM x of y: name". */
+@Composable
+private fun MoveProgress(state: ReviewUiState, onCancel: () -> Unit, modifier: Modifier) {
+    val progress = state.progress
+    Column(modifier = modifier) {
+        LinearProgressIndicator(
+            progress = { progress?.fraction ?: 0f },
+            modifier = Modifier.fillMaxWidth(),
+            color = MaterialTheme.colorScheme.primary,
+            trackColor = MaterialTheme.colorScheme.surfaceContainerHighest,
+        )
+        Spacer(Modifier.height(6.dp))
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                text = if (progress != null) {
+                    stringResource(
+                        R.string.review_extract_progress,
+                        progress.currentIndex,
+                        progress.totalCount,
+                        progress.currentName,
+                    )
+                } else {
+                    stringResource(R.string.review_moving)
+                },
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f),
+            )
+            TextButton(onClick = onCancel) {
+                Text(stringResource(R.string.action_cancel))
+            }
+        }
+    }
+}
+
+private val WIDE_BAR_MIN_WIDTH = 720.dp
 
 @Composable
 private fun PreflightHint(preflight: Preflight) {
@@ -530,7 +586,7 @@ private fun ReviewItemCard(
                 },
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 1,
+                maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
             )
 

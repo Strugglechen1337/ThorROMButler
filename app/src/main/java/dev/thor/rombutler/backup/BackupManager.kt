@@ -1,10 +1,13 @@
 package dev.thor.rombutler.backup
 
+import dev.thor.rombutler.R
 import dev.thor.rombutler.data.backup.BackupManifest
 import dev.thor.rombutler.data.backup.LibraryBackup
 import dev.thor.rombutler.di.IoDispatcher
 import dev.thor.rombutler.domain.model.LogLevel
 import dev.thor.rombutler.domain.repository.LogRepository
+import dev.thor.rombutler.domain.text.UserFacingException
+import dev.thor.rombutler.domain.text.UserTexts
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -62,6 +65,7 @@ sealed interface BackupRunState {
 class BackupManager @Inject constructor(
     private val serviceLauncher: BackupServiceLauncher,
     private val logRepository: LogRepository,
+    private val texts: UserTexts,
     @IoDispatcher ioDispatcher: CoroutineDispatcher,
 ) {
     private val scope = CoroutineScope(SupervisorJob() + ioDispatcher)
@@ -94,7 +98,7 @@ class BackupManager @Inject constructor(
                         skipped = 0,
                         failed = 0,
                         cancelled = false,
-                        errorMessage = error.message ?: "Unbekannter Fehler",
+                        errorMessage = texts.describe(error),
                     )
                 }
             withContext(NonCancellable) {
@@ -122,9 +126,9 @@ class BackupManager @Inject constructor(
             BackupMode.BACKUP -> romBase to backupDir
             BackupMode.RESTORE -> backupDir to romBase
         }
-        if (!source.isDirectory) error("Quellordner nicht gefunden: $source")
+        if (!source.isDirectory) throw UserFacingException(R.string.error_backup_source_missing, source)
         if (!target.isDirectory && !target.mkdirs()) {
-            error("Zielordner konnte nicht angelegt werden: $target")
+            throw UserFacingException(R.string.error_folder_not_created, target)
         }
         // A backup inside the library (or vice versa) would mirror itself
         val romCanonical = romBase.canonicalPath
@@ -133,7 +137,7 @@ class BackupManager @Inject constructor(
             backupCanonical.startsWith(romCanonical + File.separator) ||
             romCanonical.startsWith(backupCanonical + File.separator)
         ) {
-            error("Sicherungsziel und ROM-Ordner dürfen nicht ineinander liegen")
+            throw UserFacingException(R.string.error_backup_nested)
         }
 
         // Restore must never overwrite the live library
@@ -141,7 +145,7 @@ class BackupManager @Inject constructor(
         if (plan.filesToCopy.isNotEmpty()) {
             val usable = target.usableSpace
             if (usable in 1 until plan.bytesToCopy + SPACE_MARGIN_BYTES) {
-                error("Zu wenig freier Speicher am Ziel (benötigt ${plan.bytesToCopy / MEGABYTE} MB)")
+                throw UserFacingException(R.string.error_backup_storage_full, plan.bytesToCopy / MEGABYTE)
             }
         }
 
@@ -170,7 +174,7 @@ class BackupManager @Inject constructor(
                     createdAtMillis = System.currentTimeMillis(),
                     sourcePath = romBasePath,
                     fileCount = result.copied + plan.skippedExisting,
-                    totalBytes = doneBytes,
+                    totalBytes = plan.skippedBytes + doneBytes,
                 ),
             )
         }
@@ -222,15 +226,17 @@ class BackupManager @Inject constructor(
     }
 
     private fun BackupSummary.toLogMessage(): String {
-        val action = when (mode) {
-            BackupMode.BACKUP -> "ROM-Sicherung"
-            BackupMode.RESTORE -> "Wiederherstellung"
-        }
+        val action = texts.get(
+            when (mode) {
+                BackupMode.BACKUP -> R.string.log_backup_action
+                BackupMode.RESTORE -> R.string.log_restore_action
+            },
+        )
         return when {
-            errorMessage != null -> "$action fehlgeschlagen: $errorMessage"
-            cancelled -> "$action abgebrochen: $copied kopiert, $skipped übersprungen"
-            failed > 0 -> "$action: $copied kopiert, $skipped übersprungen, $failed fehlgeschlagen"
-            else -> "$action abgeschlossen: $copied kopiert, $skipped bereits vorhanden"
+            errorMessage != null -> texts.get(R.string.log_backup_failed, action, errorMessage)
+            cancelled -> texts.get(R.string.log_backup_cancelled, action, copied, skipped)
+            failed > 0 -> texts.get(R.string.log_backup_partly, action, copied, skipped, failed)
+            else -> texts.get(R.string.log_backup_done, action, copied, skipped)
         }
     }
 

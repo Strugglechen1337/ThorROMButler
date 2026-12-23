@@ -139,6 +139,8 @@ data class ReviewUiState(
     val moveSummary: MoveSummary? = null,
     val retryAvailable: Boolean = false,
     val lastFailureMessage: String? = null,
+    /** Android restored the screen, but the scan results died with the process. */
+    val sessionLost: Boolean = false,
 ) {
     val assignedCount: Int get() = items.count { it.selectedSystemId != null }
     val missingFolderCount: Int get() = items.count { it.selectedSystemId != null && it.targetExists == false }
@@ -259,7 +261,10 @@ class ReviewViewModel @Inject constructor(
         val items = (archiveItems + looseItems)
             .map { it.withLearnedSuggestion(settings) }
             .sortedByDescending { it.rom.detection.confidence.ordinal }
-        _uiState.value = ReviewUiState(items = items)
+        _uiState.value = ReviewUiState(
+            items = items,
+            sessionLost = items.isEmpty() && extractionManager.state.value == ExtractionRunState.Idle,
+        )
 
         // Core rule: only CERTAIN detections get their target prefilled.
         // One batched pass — launching a coroutine plus a full list copy per

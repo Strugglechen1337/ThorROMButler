@@ -1,6 +1,7 @@
 package dev.thor.rombutler.data.archive
 
 import com.google.common.truth.Truth.assertThat
+import dev.thor.rombutler.TestTexts
 import dev.thor.rombutler.domain.detection.BiosDetector
 import dev.thor.rombutler.domain.detection.DetectionEngine
 import dev.thor.rombutler.domain.detection.RomFileGrouper
@@ -39,6 +40,7 @@ class CommonsArchiveAnalyzerTest {
             engine = DetectionEngine(SystemRegistry()),
             biosDetector = BiosDetector(),
             ioDispatcher = dispatcher,
+            texts = TestTexts.English,
         )
 
     private fun writeZip(file: File, entries: Map<String, ByteArray>) {
@@ -103,6 +105,36 @@ class CommonsArchiveAnalyzerTest {
             )
 
         assertThat(analysis).isInstanceOf(ArchiveAnalysis.Failed::class.java)
+    }
+
+    @Test
+    fun `arcade set with bin chips is offered as a whole`() = runTest {
+        val analyzer = buildAnalyzer(StandardTestDispatcher(testScheduler))
+        val sets = mapOf(
+            "several.zip" to listOf("a.bin", "b.bin"),
+            "mixed.zip" to listOf("prog.rom", "gfx.ic5"),
+        )
+        for ((name, chips) in sets) {
+            val zipFile = tempFolder.newFile(name)
+            writeZip(zipFile, chips.associateWith { ByteArray(16) })
+
+            val success = analyzer.analyze(romArchive(zipFile)) as ArchiveAnalysis.Success
+
+            assertThat(success.roms).isEmpty()
+            assertThat(success.fallbackMembers.map { it.path }).containsExactlyElementsIn(chips)
+        }
+    }
+
+    @Test
+    fun `single bin with a readme stays a normal rom`() = runTest {
+        val zipFile = tempFolder.newFile("single.zip")
+        writeZip(zipFile, mapOf("game.bin" to ByteArray(16), "readme.txt" to ByteArray(4)))
+
+        val success = buildAnalyzer(StandardTestDispatcher(testScheduler))
+            .analyze(romArchive(zipFile)) as ArchiveAnalysis.Success
+
+        assertThat(success.roms.single().group.primary).isEqualTo("game.bin")
+        assertThat(success.fallbackMembers).isEmpty()
     }
 
     @Test

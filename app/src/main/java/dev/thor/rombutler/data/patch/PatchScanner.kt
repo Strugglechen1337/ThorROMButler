@@ -1,10 +1,12 @@
 package dev.thor.rombutler.data.patch
 
+import dev.thor.rombutler.R
 import dev.thor.rombutler.data.files.IncomingFile
 import dev.thor.rombutler.di.IoDispatcher
 import dev.thor.rombutler.domain.model.LogLevel
 import dev.thor.rombutler.domain.repository.LogRepository
 import dev.thor.rombutler.domain.repository.SettingsRepository
+import dev.thor.rombutler.domain.text.UserTexts
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
@@ -31,6 +33,7 @@ data class PatchPair(
 class PatchScanner @Inject constructor(
     private val settingsRepository: SettingsRepository,
     private val logRepository: LogRepository,
+    private val texts: UserTexts,
     @param:IoDispatcher private val ioDispatcher: CoroutineDispatcher,
 ) {
 
@@ -80,26 +83,26 @@ class PatchScanner @Inject constructor(
         val patchFile = File(pair.patchPath)
         val romFile = File(pair.romPath)
         if (!patchFile.isFile || !romFile.isFile) {
-            throw PatchException("Datei nicht mehr vorhanden – bitte neu scannen")
+            throw PatchException(R.string.error_patch_files_missing)
         }
         if (patchFile.length() > RomPatcher.MAX_INPUT_BYTES ||
             romFile.length() > RomPatcher.MAX_INPUT_BYTES
         ) {
-            throw PatchException("Datei ist zu groß zum Patchen (max. 128 MB)")
+            throw PatchException(R.string.error_patch_too_large)
         }
 
         val patched = RomPatcher.apply(patchFile.readBytes(), romFile.readBytes())
 
         val parent = romFile.parentFile
-            ?: throw PatchException("Zielordner nicht ermittelbar")
+            ?: throw PatchException(R.string.error_patch_no_target)
         val outputName = "${romFile.nameWithoutExtension} (patched).${romFile.extension}"
         val target = IncomingFile.uniqueTarget(parent, outputName)
-            ?: throw PatchException("Kein freier Zieldateiname")
+            ?: throw PatchException(R.string.error_patch_no_target)
         target.writeBytes(patched)
 
         logRepository.append(
             LogLevel.SUCCESS,
-            "Patch angewendet: ${pair.patchName} + ${pair.romName} → ${target.name}",
+            texts.get(R.string.log_patch_applied, pair.patchName, pair.romName, target.name),
         )
         target.name
     }

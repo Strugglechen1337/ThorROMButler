@@ -7,6 +7,7 @@ import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
 import dev.thor.rombutler.data.files.IncomingFile
+import dev.thor.rombutler.data.files.IncomingFilesSignal
 import dev.thor.rombutler.data.update.GitHubUpdateChecker
 import dev.thor.rombutler.data.update.UpdateAvailability
 import dev.thor.rombutler.di.IoDispatcher
@@ -36,6 +37,7 @@ class MainViewModel @Inject constructor(
     private val updateChecker: GitHubUpdateChecker,
     private val updateAvailability: UpdateAvailability,
     private val systemRegistry: SystemRegistry,
+    private val incomingFiles: IncomingFilesSignal,
     @param:IoDispatcher private val ioDispatcher: CoroutineDispatcher,
 ) : ViewModel() {
 
@@ -95,6 +97,7 @@ class MainViewModel @Inject constructor(
                 }
             }
             shareResult.value = copied
+            if (copied > 0) incomingFiles.filesArrived()
         }
     }
 

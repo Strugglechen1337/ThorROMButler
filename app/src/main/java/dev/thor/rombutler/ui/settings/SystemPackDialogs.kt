@@ -20,16 +20,12 @@ import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -47,6 +43,10 @@ import dev.thor.rombutler.domain.detection.SystemPackCodec
 import dev.thor.rombutler.domain.detection.SystemRegistryState
 import dev.thor.rombutler.domain.model.Confidence
 import dev.thor.rombutler.domain.model.SystemDefinition
+import dev.thor.rombutler.ui.components.Button
+import dev.thor.rombutler.ui.components.IconButton
+import dev.thor.rombutler.ui.components.OutlinedButton
+import dev.thor.rombutler.ui.components.TextButton
 
 /** Manages the optional, validated user system pack. */
 @Composable

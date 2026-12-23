@@ -28,15 +28,12 @@ import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.SystemUpdate
 import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material.icons.outlined.Info
-import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
@@ -64,7 +61,11 @@ import dev.thor.rombutler.domain.detection.SystemPackCodec
 import dev.thor.rombutler.domain.model.SystemPackError
 import dev.thor.rombutler.receive.LocalNetworkPermission
 import dev.thor.rombutler.receive.ReceivePermissionActivity
+import dev.thor.rombutler.ui.components.Button
 import dev.thor.rombutler.ui.components.FolderPickerDialog
+import dev.thor.rombutler.ui.components.IconButton
+import dev.thor.rombutler.ui.components.OutlinedButton
+import dev.thor.rombutler.ui.components.TextButton
 
 /**
  * App settings: folders, extraction behavior, manual update check.
@@ -369,7 +370,7 @@ fun SettingsScreen(
                 }) { Text(stringResource(R.string.settings_rombackup_restore)) }
             },
             dismissButton = {
-                androidx.compose.material3.TextButton(onClick = { showRestoreConfirm = false }) {
+                TextButton(onClick = { showRestoreConfirm = false }) {
                     Text(stringResource(R.string.action_cancel))
                 }
             },
@@ -387,7 +388,7 @@ fun SettingsScreen(
                 }) { Text(stringResource(R.string.settings_assignment_learning_clear)) }
             },
             dismissButton = {
-                androidx.compose.material3.TextButton(
+                TextButton(
                     onClick = { showClearLearningConfirm = false },
                 ) { Text(stringResource(R.string.action_cancel)) }
             },
@@ -553,12 +554,12 @@ private fun FrontendProfileDialog(
             }
         },
         confirmButton = {
-            androidx.compose.material3.Button(onClick = { onApply(selected) }) {
+            Button(onClick = { onApply(selected) }) {
                 Text(stringResource(R.string.settings_frontend_apply))
             }
         },
         dismissButton = {
-            androidx.compose.material3.TextButton(onClick = onDismiss) {
+            TextButton(onClick = onDismiss) {
                 Text(stringResource(R.string.action_cancel))
             }
         },
@@ -609,7 +610,7 @@ private fun FolderOverridesDialog(
                 )
             },
             confirmButton = {
-                androidx.compose.material3.Button(onClick = {
+                Button(onClick = {
                     onSave(
                         system.id,
                         trimmed.takeIf { it.isNotBlank() && it != system.esdeFolder },
@@ -618,7 +619,7 @@ private fun FolderOverridesDialog(
                 }, enabled = valid) { Text(stringResource(R.string.action_save)) }
             },
             dismissButton = {
-                androidx.compose.material3.TextButton(onClick = {
+                TextButton(onClick = {
                     onSave(system.id, null) // restore default
                     editing = null
                 }) { Text(stringResource(R.string.settings_folder_override_reset)) }
@@ -672,7 +673,7 @@ private fun FolderOverridesDialog(
                         }
                     }
                 }
-                androidx.compose.material3.TextButton(
+                TextButton(
                     onClick = onDismiss,
                     modifier = Modifier
                         .align(Alignment.End)

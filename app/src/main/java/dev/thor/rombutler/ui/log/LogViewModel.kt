@@ -3,10 +3,12 @@ package dev.thor.rombutler.ui.log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
+import dev.thor.rombutler.R
 import dev.thor.rombutler.data.files.UndoManager
 import dev.thor.rombutler.domain.model.LogEntry
 import dev.thor.rombutler.domain.model.LogLevel
 import dev.thor.rombutler.domain.repository.LogRepository
+import dev.thor.rombutler.domain.text.UserTexts
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.stateIn
@@ -17,6 +19,7 @@ import javax.inject.Inject
 class LogViewModel @Inject constructor(
     private val logRepository: LogRepository,
     private val undoManager: UndoManager,
+    private val texts: UserTexts,
 ) : ViewModel() {
 
     /**
@@ -30,12 +33,12 @@ class LogViewModel @Inject constructor(
             undoManager.undo(info)
                 .onSuccess {
                     logRepository.markUndone(entry)
-                    logRepository.append(LogLevel.INFO, "Rückgängig gemacht: ${entry.message}")
+                    logRepository.append(LogLevel.INFO, texts.get(R.string.log_undo_done, entry.message))
                 }
                 .onFailure { error ->
                     logRepository.append(
                         LogLevel.ERROR,
-                        "Rückgängig fehlgeschlagen: ${error.message ?: "Unbekannter Fehler"}",
+                        texts.get(R.string.log_undo_failed, texts.describe(error)),
                     )
                 }
         }

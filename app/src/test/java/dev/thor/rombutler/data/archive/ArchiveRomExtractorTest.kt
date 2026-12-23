@@ -204,6 +204,35 @@ class ArchiveRomExtractorTest {
     }
 
     @Test
+    fun `leftovers are checked once per folder and run`() = runTest {
+        val targetDir = tempFolder.newFolder("recovery-once", "gba")
+        val leftover = File(targetDir, ".old.gba.thor-backup")
+        val extractor = buildExtractor(StandardTestDispatcher(testScheduler))
+        suspend fun extract(name: String) {
+            val zipFile = tempFolder.newFile("$name.zip")
+            writeZip(zipFile, mapOf("$name.gba" to byteArrayOf(5)))
+            val result = extractor.extractGroup(
+                archivePath = zipFile.absolutePath,
+                archiveType = ArchiveType.ZIP,
+                entryPaths = listOf("$name.gba"),
+                targetDir = targetDir.absolutePath,
+            )
+            assertThat(result.isSuccess).isTrue()
+        }
+
+        extractor.startRun()
+        extract("first")
+        leftover.writeBytes(byteArrayOf(1))
+        extract("second")
+        assertThat(leftover.exists()).isTrue()
+
+        extractor.startRun()
+        extract("third")
+        assertThat(leftover.exists()).isFalse()
+        assertThat(File(targetDir, "old.gba").exists()).isTrue()
+    }
+
+    @Test
     fun `next transaction removes archive bytes left by process death`() = runTest {
         val zipFile = tempFolder.newFile("after-interruption.zip")
         writeZip(zipFile, mapOf("new.gba" to byteArrayOf(5)))

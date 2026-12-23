@@ -17,7 +17,7 @@
 
     <!-- What's new (update every release!) -->
     <string name="whatsnew_title">New in version %s</string>
-    <string name="whatsnew_body">• Dreamcast games (GDI) stay complete, including .raw tracks\n• The trash really keeps archives for 7 days, even with equal names\n• Undo and cancel are more reliable\n• Duplicate cleanup protects tracks and .gdi/.cue files\n\nFull details in the changelog on GitHub.</string>
+    <string name="whatsnew_body">• Arcade ZIPs stay whole and are no longer split into single chips\n• Library doctor counts games correctly, checks .gdi files and notices an outdated backup\n• Large collections: faster sorting, and no new analysis on every return\n• Gamepad: lists can always be reached, and the focus is easy to see\n• Log and error messages in German and English\n\nFull details in the changelog on GitHub.</string>
 
     <!-- Setup screen -->
     <string name="setup_title">Setup</string>
@@ -54,7 +54,7 @@
     <string name="scan_permission_missing_hint">Without the "manage all files" permission the butler cannot scan or sort.</string>
     <string name="scan_empty_hint">No archives (ZIP, 7z, RAR) and no loose ROM files in the download folder.</string>
     <string name="scan_found_summary">%1$d certain · %2$d to review</string>
-    <string name="scan_found_count">%d found</string>
+    <string name="scan_found_count">Archives: %1$d · Loose ROMs: %2$d</string>
     <string name="scan_loose_title">Loose ROM files (%d)</string>
     <string name="scan_rar5_unsupported">RAR5 is not supported – please download as ZIP or 7z.</string>
 
@@ -103,7 +103,7 @@
     <string name="review_source">from %1$s · %2$s</string>
     <string name="review_source_with_members">from %1$s · %2$d files · %3$s</string>
     <string name="review_source_loose">Download folder (loose)</string>
-    <string name="review_source_archive_fallback">Archive contents (will be extracted; Arcade/Neo Geo ZIPs stay packed)</string>
+    <string name="review_source_archive_fallback">the whole archive (Arcade/Neo Geo stays packed)</string>
     <string name="review_pick_system">Choose system</string>
     <string name="review_pick_other">Other …</string>
     <string name="review_accept_suggestion">Suggestion: %s</string>
@@ -452,5 +452,76 @@
     <plurals name="notification_watcher_text">
         <item quantity="one">1 new find in the download folder – tap to sort</item>
         <item quantity="other">%d new finds in the download folder – tap to sort</item>
+    </plurals>
+
+    <!-- Log entries and error texts created outside of the screens -->
+    <string name="log_clear_confirm_title">Clear the log?</string>
+    <string name="log_clear_confirm_text">All entries are removed. Older actions can no longer be undone afterwards.</string>
+    <string name="error_unknown">Unknown error</string>
+    <string name="error_source_archive_missing">Source archive not found: %s</string>
+    <string name="error_source_file_missing">Source file not found: %s</string>
+    <string name="error_source_not_deleted">Source could not be deleted: %s</string>
+    <string name="error_folder_not_created">Folder could not be created: %s</string>
+    <string name="error_storage_full">Not enough storage: %1$d MB needed, %2$d MB free</string>
+    <string name="error_duplicate_entries">Several archive entries share the same file name: %s</string>
+    <string name="error_target_exists">Target already exists: %s</string>
+    <string name="error_target_not_backed_up">Existing file could not be backed up: %s</string>
+    <string name="error_target_not_written">File could not be put in place: %s</string>
+    <string name="error_copy_incomplete">Copy is incomplete (size differs)</string>
+    <string name="error_extract_memory">Not enough memory to extract. The archive probably uses a very large 7z/LZMA2 dictionary. Please repack it on a PC as ZIP or as 7z with a smaller dictionary.</string>
+    <string name="error_seven_zip_memory">The 7z archive needs too much memory (%d MB). Please repack it on a PC with a smaller dictionary.</string>
+    <string name="error_analysis_memory">Not enough memory for the analysis – the archive probably uses a very large 7z/LZMA2 dictionary. Please repack it on a PC with a smaller one (e.g. 32 MB).</string>
+    <string name="error_archive_password">Archive is password protected</string>
+    <string name="error_analysis_timeout">Timed out – is the archive damaged or extremely compressed?</string>
+    <string name="error_entry_missing">Entry not found in the archive: %s</string>
+    <string name="error_entries_missing">Entries not found in the archive: %d</string>
+    <string name="error_crc_mismatch">Checksum does not match: %s</string>
+    <string name="error_rom_folder_unset">ROM folder is not set up</string>
+    <string name="error_rom_folder_missing">ROM folder not found: %s</string>
+    <string name="error_undo_archive_missing">Source archive no longer exists – undo would delete the only copy</string>
+    <string name="error_undo_file_missing">File no longer exists: %s</string>
+    <string name="error_undo_origin_taken">Original path is already taken: %s</string>
+    <string name="error_file_not_deleted">File could not be deleted: %s</string>
+    <string name="error_backup_source_missing">Source folder not found: %s</string>
+    <string name="error_backup_nested">Backup target and ROM folder must not be inside each other</string>
+    <string name="error_backup_storage_full">Not enough free space at the target (%d MB needed)</string>
+    <string name="error_update_http">GitHub answered with HTTP %d</string>
+    <string name="error_patch_files_missing">File no longer exists – please scan again</string>
+    <string name="error_patch_too_large">File is too large to patch (max. 128 MB)</string>
+    <string name="error_patch_no_target">No free file name for the patched game</string>
+    <string name="error_patch_format">Unknown patch format (not IPS/UPS/BPS)</string>
+    <string name="error_patch_damaged">Patch is damaged or incomplete</string>
+    <string name="error_patch_limit">The patch would create a file that is too large</string>
+    <string name="error_patch_wrong_rom">ROM does not match the patch (other version or wrong dump?)</string>
+    <string name="error_patch_result">Checksum of the result is wrong – the patch does not fit this ROM</string>
+    <string name="log_playlist_created">Playlist created: %1$s (%2$d discs)</string>
+    <string name="log_cancelled">Cancelled: %s</string>
+    <string name="log_archive_trashed">Source archive moved to trash: %s</string>
+    <string name="log_archive_deleted">Source archive deleted: %s</string>
+    <string name="log_archive_not_deleted">Source archive could not be deleted: %s</string>
+    <string name="log_dat_verified">✓ verified dump</string>
+    <string name="log_dat_unknown">⚠ not in the DAT</string>
+    <string name="log_dat_partly">✓ %1$d/%2$d verified</string>
+    <string name="log_renamed">renamed: %s</string>
+    <string name="log_patch_applied">Patch applied: %1$s + %2$s → %3$s</string>
+    <string name="log_undo_done">Undone: %s</string>
+    <string name="log_undo_failed">Undo failed: %s</string>
+    <string name="log_backup_action">ROM backup</string>
+    <string name="log_restore_action">Restore</string>
+    <string name="log_backup_failed">%1$s failed: %2$s</string>
+    <string name="log_backup_cancelled">%1$s cancelled: %2$d copied, %3$d skipped</string>
+    <string name="log_backup_partly">%1$s: %2$d copied, %3$d skipped, %4$d failed</string>
+    <string name="log_backup_done">%1$s finished: %2$d copied, %3$d already present</string>
+    <plurals name="log_sorted">
+        <item quantity="one">%1$s → %2$s (1 file)</item>
+        <item quantity="other">%1$s → %2$s (%3$d files)</item>
+    </plurals>
+    <plurals name="log_bios_sorted">
+        <item quantity="one">1 BIOS file sorted → %2$s</item>
+        <item quantity="other">%1$d BIOS files sorted → %2$s</item>
+    </plurals>
+    <plurals name="log_bios_failed">
+        <item quantity="one">1 BIOS file could not be sorted</item>
+        <item quantity="other">%d BIOS files could not be sorted</item>
     </plurals>
 </resources>

@@ -89,27 +89,27 @@ object BiosFiles {
 
     private fun moveOne(file: File, targetDir: File): File {
         val safeName = IncomingFile.sanitizeName(file.name)
-            ?: throw IOException("Ungültiger Dateiname: ${file.name}")
+            ?: throw IOException("Invalid file name: ${file.name}")
         // Some cores expect their BIOS in a subfolder (Flycast: system/dc)
         val destination = SUBFOLDER_BY_NAME[safeName.lowercase()]
             ?.let { File(targetDir, it) }
             ?: targetDir
         if (!destination.isDirectory && !destination.mkdirs()) {
-            throw IOException("Zielordner konnte nicht angelegt werden: $destination")
+            throw IOException("Target folder could not be created: $destination")
         }
         val target = IncomingFile.uniqueTarget(destination, safeName)
-            ?: throw IOException("Kein freier Zieldateiname: $safeName")
+            ?: throw IOException("No free target name: $safeName")
 
         // Fast path on the same volume, verified copy+delete across volumes
         if (file.renameTo(target)) return target
         file.inputStream().use { input -> IncomingFile.copyAtomically(input, target) }
         if (target.length() != file.length()) {
             target.delete()
-            throw IOException("Kopie unvollständig: $safeName")
+            throw IOException("Copy is incomplete: $safeName")
         }
         if (!file.delete()) {
             // Copy succeeded but the source is stuck — keep both, report failure
-            throw IOException("Quelldatei nicht löschbar: $safeName")
+            throw IOException("Source could not be deleted: $safeName")
         }
         return target
     }

@@ -2,6 +2,51 @@
 
 All notable user-facing changes are documented here.
 
+## 1.10.3
+
+### Deutsch
+
+- Arcade-ZIPs mit `.bin`-Chips werden als Ganzes angeboten statt in einzelne
+  Dateien zerlegt.
+- Bibliotheks-Doktor: `.cue` und `.bin` zählen als ein Spiel, Disc 1 und Disc 2
+  gelten nicht mehr als Varianten, und fehlende Spuren in `.gdi`-Dateien werden
+  gemeldet.
+- Die Sicherung gilt als veraltet, sobald ein Spiel darin fehlt, auch wenn die
+  Datei ein altes Datum hat.
+- Geteilte Dateien erscheinen sofort in der Liste und werden beim Drehen des
+  Geräts nicht noch einmal kopiert.
+- Hat Android die App im Hintergrund beendet, öffnet sich keine leere Zuordnung
+  mehr, sondern wieder die Archivliste.
+- Einsortieren bleibt auch in Ordnern mit tausenden Spielen schnell.
+- Unveränderte Archive werden nicht bei jeder Rückkehr neu analysiert. „Neu
+  scannen“ liest weiterhin alles neu.
+- Gamepad: Das Steuerkreuz erreicht die Liste zwischen Kopf- und Fußleiste, und
+  ein heller Rahmen zeigt den Fokus auf Schaltflächen.
+- Die Fußleiste der Zuordnung ist im Querformat nur noch eine Zeile hoch.
+- Das Log wird erst nach einer Rückfrage geleert.
+- Log und Fehlermeldungen erscheinen in der Sprache der App.
+
+### English
+
+- Arcade ZIPs with `.bin` chips are offered as a whole instead of being split
+  into single files.
+- Library doctor: `.cue` and `.bin` count as one game, disc 1 and disc 2 are no
+  longer variants, and missing tracks in `.gdi` files are reported.
+- The backup counts as outdated as soon as a game is missing in it, even if the
+  file has an old date.
+- Shared files show up in the list right away and are not copied again when the
+  device is rotated.
+- If Android stopped the app in the background, it returns to the archive list
+  instead of an empty review.
+- Sorting stays fast in folders with thousands of games.
+- Unchanged archives are not analyzed again on every return. "Rescan" still
+  reads everything again.
+- Gamepad: the D-pad reaches the list between the top and bottom bar, and a
+  bright frame shows the focus on buttons.
+- The bottom bar of the review is only one line high in landscape.
+- Clearing the log asks for confirmation first.
+- Log and error messages appear in the language of the app.
+
 ## 1.10.2
 
 ### Deutsch
