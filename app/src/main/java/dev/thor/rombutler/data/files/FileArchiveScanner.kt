@@ -35,19 +35,11 @@ class FileArchiveScanner @Inject constructor(
 
         val results = mutableListOf<RomArchive>()
         for (root in roots) {
-            purgeOldTrash(root)
+            ArchiveTrash.purge(root)
             purgeInterruptedImports(root)
             scanDirectory(root, depth = 0, results = results)
         }
         results.sortedByDescending { it.lastModifiedMillis }
-    }
-
-    /** Removes trash entries older than 7 days (see trash-instead-of-delete). */
-    private fun purgeOldTrash(root: File) {
-        val cutoff = System.currentTimeMillis() - 7L * 24 * 60 * 60 * 1000
-        File(root, TRASH_DIR_NAME).listFiles()
-            ?.filter { it.lastModified() < cutoff }
-            ?.forEach { it.deleteRecursively() }
     }
 
     /** Removes abandoned incoming partial files after a process interruption. */
@@ -88,9 +80,6 @@ class FileArchiveScanner @Inject constructor(
     }
 
     companion object {
-        /** Hidden trash folder inside each source root. */
-        const val TRASH_DIR_NAME = ".thor_trash"
-
         /** Recursion limit — download folders are usually flat. */
         private const val MAX_DEPTH = 3
         private const val PARTIAL_RETENTION_MILLIS = 24L * 60 * 60 * 1000

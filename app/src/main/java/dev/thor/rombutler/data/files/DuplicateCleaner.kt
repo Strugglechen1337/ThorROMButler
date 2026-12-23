@@ -29,9 +29,11 @@ data class DuplicateCleanupResult(
  * `.thor_duplicates/<timestamp>/` folder below the ROM base folder — nothing
  * is deleted, so the user can restore files by hand.
  *
- * Safety rules: at least one file per group always stays, a file is only
- * moved while its size still matches the scan, and files referenced by an
- * `.m3u` / `.cue` in the same folder are skipped to avoid dangling playlists.
+ * Safety rules: a group is only touched while the file to keep is still in
+ * place, a file is only moved while its size still matches the scan, and
+ * files referenced by an `.m3u` / `.cue` / `.gdi` in the same folder are
+ * skipped, as are those descriptors themselves: different games can share
+ * identical tracks and even identical `.gdi` sheets.
  */
 class DuplicateCleaner @Inject constructor(
     @param:IoDispatcher private val ioDispatcher: CoroutineDispatcher,
@@ -55,6 +57,11 @@ class DuplicateCleaner @Inject constructor(
 
         for (group in groups) {
             val kept = keep[group.sha256]?.takeIf { it in group.files } ?: suggestKeep(group.files)
+            val keptFile = File(baseCanonical, kept)
+            if (!keptFile.isFile || keptFile.length() != group.sizeBytes) {
+                failed += group.files.size - 1
+                continue
+            }
             for (relative in group.files) {
                 if (relative == kept) continue
                 val file = File(baseCanonical, relative)
@@ -65,7 +72,7 @@ class DuplicateCleaner @Inject constructor(
                     failed++
                     continue
                 }
-                if (isReferenced(file)) {
+                if (isReferenced(file) || describesPresentFiles(file)) {
                     skipped++
                     continue
                 }
@@ -107,24 +114,30 @@ class DuplicateCleaner @Inject constructor(
         false
     }
 
-    /** True when an `.m3u` / `.cue` next to [file] mentions its file name. */
+    /** True when a descriptor (`.m3u`, `.cue`, `.gdi`) next to [file] mentions it. */
     private fun isReferenced(file: File): Boolean {
         val name = file.name.lowercase()
-        val siblings = file.parentFile?.listFiles().orEmpty().filter {
-            it.isFile && (it.extension.equals("m3u", true) || it.extension.equals("cue", true))
+        return file.parentFile?.listFiles().orEmpty().any { name in referencedNames(it) }
+    }
+
+    /** True when [file] is a descriptor whose game files still sit next to it. */
+    private fun describesPresentFiles(file: File): Boolean {
+        val references = referencedNames(file)
+        if (references.isEmpty()) return false
+        return file.parentFile?.listFiles().orEmpty().any { it.name.lowercase() in references }
+    }
+
+    /** Lowercase file names listed in [descriptor]; empty for any other file. */
+    private fun referencedNames(descriptor: File): Set<String> {
+        if (descriptor.extension.lowercase() !in RomFileGrouper.DESCRIPTOR_EXTENSIONS ||
+            !descriptor.isFile || descriptor.length() > MAX_DESCRIPTOR_BYTES
+        ) {
+            return emptySet()
         }
-        return siblings.any { descriptor ->
-            if (descriptor.length() > MAX_DESCRIPTOR_BYTES) return@any false
-            val content = runCatching { descriptor.readText() }.getOrNull() ?: return@any false
-            val references = if (descriptor.extension.equals("m3u", true)) {
-                RomFileGrouper.parsePlaylistReferences(content)
-            } else {
-                RomFileGrouper.parseCueReferences(content)
-            }
-            references.any { reference ->
-                reference.trim().replace('\\', '/').substringAfterLast('/').lowercase() == name
-            }
-        }
+        val content = runCatching { descriptor.readText() }.getOrNull() ?: return emptySet()
+        return RomFileGrouper.parseReferences(descriptor.extension, content)
+            .map { it.trim().replace('\\', '/').substringAfterLast('/').lowercase() }
+            .toSet()
     }
 
     private fun timestamp(): String =

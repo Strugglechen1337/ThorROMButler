@@ -21,7 +21,7 @@ import javax.inject.Singleton
  *
  * Reads as little as possible:
  * 1. entry list (archive directory only),
- * 2. text of small `.cue`/`.m3u` entries for exact grouping,
+ * 2. text of small `.cue`/`.m3u`/`.gdi` entries for exact grouping,
  * 3. a magic-byte header prefix — only for entries whose extension is
  *    ambiguous and only up to [DetectionEngine.MAX_HEADER_BYTES].
  */
@@ -64,11 +64,18 @@ class CommonsArchiveAnalyzer @Inject constructor(
 
             // BIOS/firmware files are not games — keep them out of review.
             val (biosEntries, gameCandidates) = entries.partition { biosDetector.isBios(it.path) }
-            val romEntries = gameCandidates.filter { engine.isRomFileName(it.path) }
+            // `.raw` is a game track only when a .gdi sits in the same folder.
+            val gdiDirectories = gameCandidates
+                .groupBy { it.path.entryDirectory() }
+                .filterValues { inDir -> RomFileGrouper.hasGdiSheet(inDir.map { it.path }) }
+                .keys
+            val (romEntries, otherEntries) = gameCandidates.partition {
+                engine.isRomFileName(it.path) ||
+                    (RomFileGrouper.isGdiTrackName(it.path) && it.path.entryDirectory() in gdiDirectories)
+            }
 
             // Extensions nobody claims — surfaced when nothing is detected.
-            val otherExtensions = gameCandidates
-                .filterNot { engine.isRomFileName(it.path) }
+            val otherExtensions = otherEntries
                 .map { it.path.substringAfterLast('.', "").lowercase() }
                 .filter { it.isNotEmpty() }
                 .distinct()
@@ -87,7 +94,7 @@ class CommonsArchiveAnalyzer @Inject constructor(
             val prefixRequests = buildMap {
                 for (entry in romEntries) {
                     when {
-                        entry.path.hasAnyExtension("cue", "m3u") &&
+                        entry.path.isDescriptor() &&
                             entry.sizeBytes in 1..MAX_TEXT_BYTES ->
                             put(entry.path, entry.sizeBytes.toInt())
 
@@ -115,9 +122,9 @@ class CommonsArchiveAnalyzer @Inject constructor(
                 .flatMap { (_, dirEntries) ->
                     val byName = dirEntries.associateBy { it.path.entryFileName() }
 
-                    // Small text files steer grouping (exact cue/m3u references).
+                    // Small text files steer grouping (exact cue/m3u/gdi references).
                     val textContents = dirEntries
-                        .filter { it.path.hasAnyExtension("cue", "m3u") }
+                        .filter { it.path.isDescriptor() }
                         .mapNotNull { entry ->
                             prefixes[entry.path]
                                 ?.let { entry.path.entryFileName() to it.decodeToString() }
@@ -215,9 +222,7 @@ class CommonsArchiveAnalyzer @Inject constructor(
         private fun String.entryDirectory(): String =
             replace('\\', '/').substringBeforeLast('/', missingDelimiterValue = "")
 
-        private fun String.hasAnyExtension(vararg exts: String): Boolean {
-            val ext = substringAfterLast('.', "").lowercase()
-            return ext in exts
-        }
+        private fun String.isDescriptor(): Boolean =
+            substringAfterLast('.', "").lowercase() in RomFileGrouper.DESCRIPTOR_EXTENSIONS
     }
 }

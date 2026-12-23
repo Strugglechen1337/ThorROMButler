@@ -105,4 +105,39 @@ class DuplicateCleanerTest {
         assertThat(result.movedFiles).isEqualTo(0)
         assertThat(outside.isFile).isTrue()
     }
+
+    @Test
+    fun `identical tracks and sheets of different gdi games stay in place`() = runTest {
+        val base = tempDir.newFolder("roms")
+        val sheet = "2\n1 0 4 2352 track01.bin 0\n3 45000 4 2352 track03.bin 0\n".toByteArray()
+        val files = listOf("A", "B").flatMap { game ->
+            listOf(
+                write(base, "dreamcast/$game/disc.gdi", sheet),
+                write(base, "dreamcast/$game/track01.bin"),
+                write(base, "dreamcast/$game/track03.bin", game.repeat(9).toByteArray()),
+            )
+        }
+        val dispatcher = UnconfinedTestDispatcher(testScheduler)
+        val report = ExactDuplicateFinder(dispatcher).find(base, files)
+        assertThat(report.groups).hasSize(2) // the sheets and track01
+
+        val result = DuplicateCleaner(dispatcher).clean(base, report.groups, emptyMap())
+
+        assertThat(result.movedFiles).isEqualTo(0)
+        assertThat(result.skippedReferenced).isEqualTo(2)
+        assertThat(files.all { it.isFile }).isTrue()
+    }
+
+    @Test
+    fun `last copy stays when the file to keep has vanished`() = runTest {
+        val base = tempDir.newFolder("roms")
+        val lastCopy = write(base, "gba/Game (1).gba")
+
+        val cleaner = DuplicateCleaner(UnconfinedTestDispatcher(testScheduler))
+        val result = cleaner.clean(base, listOf(group("gba/Game.gba", "gba/Game (1).gba")), emptyMap())
+
+        assertThat(result.movedFiles).isEqualTo(0)
+        assertThat(result.failed).isEqualTo(1)
+        assertThat(lastCopy.isFile).isTrue()
+    }
 }

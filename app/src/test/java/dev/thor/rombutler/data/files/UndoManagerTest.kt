@@ -64,4 +64,67 @@ class UndoManagerTest {
         assertThat(playlist.exists()).isFalse() // dangling playlist removed
         assertThat(otherPlaylist.exists()).isTrue() // unrelated one kept
     }
+
+    @Test
+    fun `blocked move undo changes nothing and can be repeated`() = runTest {
+        val downloads = tempFolder.newFolder("downloads")
+        val target = tempFolder.newFolder("psx")
+        val cue = File(target, "g.cue").apply { writeText("cue") }
+        val bin = File(target, "g.bin").apply { writeText("bin") }
+        val blocker = File(downloads, "g.bin").apply { writeText("other") }
+        val info = UndoInfo(
+            kind = UndoKind.MOVED,
+            createdFiles = listOf(cue.path, bin.path),
+            restoreTo = listOf(File(downloads, "g.cue").path, blocker.path),
+        )
+        val manager = UndoManager(StandardTestDispatcher(testScheduler))
+
+        assertThat(manager.undo(info).isFailure).isTrue()
+        assertThat(cue.isFile && bin.isFile).isTrue()
+        assertThat(blocker.readText()).isEqualTo("other")
+
+        blocker.delete()
+        assertThat(manager.undo(info).isSuccess).isTrue()
+        assertThat(File(downloads, "g.cue").readText()).isEqualTo("cue")
+        assertThat(File(downloads, "g.bin").readText()).isEqualTo("bin")
+    }
+
+    @Test
+    fun `half finished undo of an older version can be completed`() = runTest {
+        val downloads = tempFolder.newFolder("downloads")
+        val target = tempFolder.newFolder("psx")
+        File(downloads, "g.cue").writeText("cue") // already back
+        val bin = File(target, "g.bin").apply { writeText("bin") }
+
+        val result = UndoManager(StandardTestDispatcher(testScheduler)).undo(
+            UndoInfo(
+                kind = UndoKind.MOVED,
+                createdFiles = listOf(File(target, "g.cue").path, bin.path),
+                restoreTo = listOf(File(downloads, "g.cue").path, File(downloads, "g.bin").path),
+            ),
+        )
+
+        assertThat(result.isSuccess).isTrue()
+        assertThat(File(downloads, "g.bin").readText()).isEqualTo("bin")
+    }
+
+    @Test
+    fun `extraction undo does not mistake another archive of the same name`() = runTest {
+        val downloads = tempFolder.newFolder("downloads")
+        val archive = File(downloads, "game.zip").apply { writeBytes(ByteArray(5)) }
+        ArchiveTrash.put(archive) // a different archive that happened to share the name
+        val extracted = tempFolder.newFile("game.gba")
+        fun info(bytes: Long) = UndoInfo(
+            kind = UndoKind.EXTRACTED,
+            createdFiles = listOf(extracted.path),
+            sourceArchivePath = archive.path,
+            sourceArchiveBytes = bytes,
+        )
+        val manager = UndoManager(StandardTestDispatcher(testScheduler))
+
+        assertThat(manager.undo(info(bytes = 9)).isFailure).isTrue()
+        assertThat(extracted.isFile).isTrue()
+        assertThat(manager.undo(info(bytes = 5)).isSuccess).isTrue()
+        assertThat(extracted.exists()).isFalse()
+    }
 }

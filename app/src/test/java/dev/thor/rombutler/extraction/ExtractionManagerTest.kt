@@ -29,6 +29,7 @@ class ExtractionManagerTest {
         val trashedArchives = mutableListOf<String>()
         var failFor: Set<String> = emptySet()
         var gate: CompletableDeferred<Unit>? = null
+        var beforeReturn: () -> Unit = {}
 
         override suspend fun extractGroup(
             archivePath: String,
@@ -44,6 +45,7 @@ class ExtractionManagerTest {
                 return Result.failure(java.io.IOException("kaputt"))
             }
             onBytesWritten(expectedBytes.coerceAtLeast(1))
+            beforeReturn()
             return Result.success(entryPaths.map { "$targetDir/${it.substringAfterLast('/')}" })
         }
 
@@ -203,5 +205,26 @@ class ExtractionManagerTest {
         advanceUntilIdle()
         val finished = manager.state.value as ExtractionRunState.Finished
         assertThat(finished.processedIds).containsExactly("b")
+    }
+
+    @Test
+    fun `cancel right after a group was committed keeps it revertible`() = runTest {
+        val extractor = FakeExtractor()
+        val log = FakeLog()
+        val manager = ExtractionManager({}, extractor, log, { DatIndex.EMPTY }, StandardTestDispatcher(testScheduler))
+        extractor.beforeReturn = { manager.cancel() }
+
+        manager.start(
+            tasks = listOf(task("a", archive = "/dl/a.zip"), task("b")),
+            archiveCleanups = listOf(ArchiveCleanup("/dl/a.zip", "a.zip", setOf("a"))),
+            deleteArchives = true,
+        )
+        advanceUntilIdle()
+
+        val finished = manager.state.value as ExtractionRunState.Finished
+        assertThat(finished.cancelled).isTrue()
+        assertThat(finished.processedIds).containsExactly("a")
+        assertThat(log.appended.mapNotNull { it.undo }).hasSize(1)
+        assertThat(extractor.deletedArchives).isEmpty()
     }
 }

@@ -1,9 +1,13 @@
 package dev.thor.rombutler.data.archive
 
+import dev.thor.rombutler.data.files.ArchiveTrash
 import dev.thor.rombutler.di.IoDispatcher
 import dev.thor.rombutler.domain.model.ArchiveType
 import dev.thor.rombutler.domain.repository.RomExtractor
 import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 import java.io.File
 import java.io.FileOutputStream
@@ -20,6 +24,12 @@ import javax.inject.Singleton
  * Every group is written as a small transaction: new data first lands in
  * hidden partial files, occupied targets are backed up, and only verified
  * files replace the originals. Failures restore both sources and targets.
+ *
+ * Cancelling the caller stops a group at the next written block and rolls it
+ * back. The work itself runs [NonCancellable], so a group that did get
+ * committed is reported as such even after a late cancel. This needs a caller
+ * on the same dispatcher (as [dev.thor.rombutler.extraction.ExtractionManager]
+ * is): switching back to another one would drop the result.
  */
 @Singleton
 class ArchiveRomExtractor @Inject constructor(
@@ -35,43 +45,46 @@ class ArchiveRomExtractor @Inject constructor(
         replaceExisting: Boolean,
         expectedBytes: Long,
         onBytesWritten: (Long) -> Unit,
-    ): Result<List<String>> = withContext(ioDispatcher) {
-        runCatching {
-            val archiveFile = File(archivePath)
-            if (!archiveFile.isFile) {
-                throw IOException("Quellarchiv nicht gefunden: $archivePath")
-            }
-            val dir = prepareTargetDir(targetDir, expectedBytes)
-
-            // Flatten archive subfolders: the ROM lands directly in the target.
-            val targets = entryPaths.associateWith { entryPath ->
-                File(dir, entryPath.replace('\\', '/').substringAfterLast('/'))
-            }
-            validateTargets(targets.values, replaceExisting)
-            val transactions = linkedMapOf<File, StagedTarget>()
-
-            try {
-                targets.values.forEach { target ->
-                    transactions[target] = createStagedTarget(
-                        dir = dir,
-                        target = target,
-                        kind = TransactionKind.EXTRACT,
-                    )
+    ): Result<List<String>> {
+        val onBytes = cancellable(onBytesWritten)
+        return withContext(ioDispatcher + NonCancellable) {
+            runCatching {
+                val archiveFile = File(archivePath)
+                if (!archiveFile.isFile) {
+                    throw IOException("Quellarchiv nicht gefunden: $archivePath")
                 }
-                sourceFactory.forType(archiveType).extractEntries(
-                    archiveFile,
-                    targets.mapValues { (_, target) -> transactions.getValue(target).staged },
-                    onBytesWritten,
-                )
-                commitStaged(transactions.values, replaceExisting)
-                finishCommit(transactions.values)
-            } catch (e: Throwable) {
-                rollbackCommit(transactions.values)
-                transactions.values.forEach { it.staged.delete() }
-                cleanupJournals(transactions.values)
-                throw e.toUserFacingExtractionError()
+                val dir = prepareTargetDir(targetDir, expectedBytes)
+
+                // Flatten archive subfolders: the ROM lands directly in the target.
+                val targets = entryPaths.associateWith { entryPath ->
+                    File(dir, entryPath.replace('\\', '/').substringAfterLast('/'))
+                }
+                validateTargets(targets.values, replaceExisting)
+                val transactions = linkedMapOf<File, StagedTarget>()
+
+                try {
+                    targets.values.forEach { target ->
+                        transactions[target] = createStagedTarget(
+                            dir = dir,
+                            target = target,
+                            kind = TransactionKind.EXTRACT,
+                        )
+                    }
+                    sourceFactory.forType(archiveType).extractEntries(
+                        archiveFile,
+                        targets.mapValues { (_, target) -> transactions.getValue(target).staged },
+                        onBytes,
+                    )
+                    commitStaged(transactions.values, replaceExisting)
+                    finishCommit(transactions.values)
+                } catch (e: Throwable) {
+                    rollbackCommit(transactions.values)
+                    transactions.values.forEach { it.staged.delete() }
+                    cleanupJournals(transactions.values)
+                    throw e.toUserFacingExtractionError()
+                }
+                targets.values.map { it.absolutePath }
             }
-            targets.values.map { it.absolutePath }
         }
     }
 
@@ -80,57 +93,69 @@ class ArchiveRomExtractor @Inject constructor(
         targetDir: String,
         replaceExisting: Boolean,
         onBytesWritten: (Long) -> Unit,
-    ): Result<List<String>> = withContext(ioDispatcher) {
-        runCatching {
-            val sources = sourcePaths.map { path ->
-                File(path).also {
-                    if (!it.isFile) throw IOException("Quelldatei nicht gefunden: $path")
+    ): Result<List<String>> {
+        val onBytes = cancellable(onBytesWritten)
+        return withContext(ioDispatcher + NonCancellable) {
+            runCatching {
+                val sources = sourcePaths.map { path ->
+                    File(path).also {
+                        if (!it.isFile) throw IOException("Quelldatei nicht gefunden: $path")
+                    }
                 }
-            }
-            val dir = prepareTargetDir(targetDir, expectedBytes = sources.sumOf { it.length() })
-            val targets = sources.associateWith { File(dir, it.name) }
-            validateTargets(targets.values, replaceExisting)
+                val dir = prepareTargetDir(targetDir, expectedBytes = sources.sumOf { it.length() })
+                val targets = sources.associateWith { File(dir, it.name) }
+                validateTargets(targets.values, replaceExisting)
 
-            val prepared = mutableListOf<PreparedMove>()
-            try {
-                for ((source, target) in targets) {
-                    val item = PreparedMove(
-                        source = source,
-                        transaction = createStagedTarget(
-                            dir = dir,
-                            target = target,
-                            kind = TransactionKind.MOVE,
+                val prepared = mutableListOf<PreparedMove>()
+                try {
+                    for ((source, target) in targets) {
+                        val item = PreparedMove(
                             source = source,
-                        ),
-                    )
-                    prepared += item
-                    if (source.renameTo(item.transaction.staged)) {
-                        item.sourceMovedToStage = true
-                        // Same-volume rename is instant; report the full size at once.
-                        onBytesWritten(item.transaction.staged.length())
-                    } else {
-                        copyVerified(source, item.transaction.staged, onBytesWritten)
+                            transaction = createStagedTarget(
+                                dir = dir,
+                                target = target,
+                                kind = TransactionKind.MOVE,
+                                source = source,
+                            ),
+                        )
+                        prepared += item
+                        if (source.renameTo(item.transaction.staged)) {
+                            item.sourceMovedToStage = true
+                            // Same-volume rename is instant; report the full size at once.
+                            onBytes(item.transaction.staged.length())
+                        } else {
+                            copyVerified(source, item.transaction.staged, onBytes)
+                        }
                     }
-                }
 
-                commitStaged(prepared.map { it.transaction }, replaceExisting)
+                    commitStaged(prepared.map { it.transaction }, replaceExisting)
 
-                // Cross-volume copies keep their source until every target is
-                // committed. The group can therefore still be fully restored.
-                for (item in prepared.filterNot { it.sourceMovedToStage }) {
-                    if (!item.source.delete()) {
-                        throw IOException("Quelle konnte nicht gelöscht werden: ${item.source.absolutePath}")
+                    // Cross-volume copies keep their source until every target is
+                    // committed. The group can therefore still be fully restored.
+                    for (item in prepared.filterNot { it.sourceMovedToStage }) {
+                        if (!item.source.delete()) {
+                            throw IOException("Quelle konnte nicht gelöscht werden: ${item.source.absolutePath}")
+                        }
                     }
-                }
 
-                finishCommit(prepared.map { it.transaction })
-            } catch (e: Throwable) {
-                rollbackCommit(prepared.map { it.transaction })
-                restoreMoveSources(prepared)
-                cleanupJournals(prepared.map { it.transaction })
-                throw e
+                    finishCommit(prepared.map { it.transaction })
+                } catch (e: Throwable) {
+                    rollbackCommit(prepared.map { it.transaction })
+                    restoreMoveSources(prepared)
+                    cleanupJournals(prepared.map { it.transaction })
+                    throw e
+                }
+                targets.values.map { it.absolutePath }
             }
-            targets.values.map { it.absolutePath }
+        }
+    }
+
+    /** Progress callback that also aborts the work once the caller is cancelled. */
+    private suspend fun cancellable(onBytesWritten: (Long) -> Unit): (Long) -> Unit {
+        val caller = currentCoroutineContext()
+        return { delta ->
+            caller.ensureActive()
+            onBytesWritten(delta)
         }
     }
 
@@ -141,10 +166,7 @@ class ArchiveRomExtractor @Inject constructor(
 
     override suspend fun moveToTrash(archivePath: String): Boolean =
         withContext(ioDispatcher) {
-            val source = File(archivePath)
-            val trashDir = File(source.parentFile, ".thor_trash")
-            if (!trashDir.isDirectory && !trashDir.mkdirs()) return@withContext false
-            source.renameTo(File(trashDir, source.name))
+            ArchiveTrash.put(File(archivePath))
         }
 
     /** Creates the target dir and verifies free space when [expectedBytes] > 0. */

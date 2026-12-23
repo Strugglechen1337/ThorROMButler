@@ -21,12 +21,15 @@ enum class UndoKind {
  *   [createdFiles]).
  * @property sourceArchivePath source archive ([UndoKind.EXTRACTED]);
  *   undo is refused once it no longer exists (data would be lost).
+ * @property sourceArchiveBytes size of that archive, so undo does not mistake
+ *   another archive of the same name for it; `null` in older log entries.
  */
 data class UndoInfo(
     val kind: UndoKind,
     val createdFiles: List<String>,
     val restoreTo: List<String> = emptyList(),
     val sourceArchivePath: String? = null,
+    val sourceArchiveBytes: Long? = null,
 )
 
 /**

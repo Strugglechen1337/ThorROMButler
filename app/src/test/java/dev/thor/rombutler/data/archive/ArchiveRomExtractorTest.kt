@@ -5,6 +5,8 @@ import dev.thor.rombutler.domain.model.ArchiveType
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.runTest
 import org.junit.Rule
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.launch
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
 import java.io.File
@@ -315,5 +317,49 @@ class ArchiveRomExtractorTest {
 
         assertThat(extractor.deleteArchive(zipFile.absolutePath)).isTrue()
         assertThat(zipFile.exists()).isFalse()
+    }
+
+    @Test
+    fun `cancelling in the middle of a file rolls the group back`() = runTest {
+        val zipFile = tempFolder.newFile("big.zip")
+        writeZip(zipFile, mapOf("big.gba" to ByteArray(3_000_000)))
+        val targetDir = tempFolder.newFolder("gba")
+        val extractor = buildExtractor(StandardTestDispatcher(testScheduler))
+        var written = 0L
+
+        lateinit var job: Job
+        job = launch {
+            extractor.extractGroup(
+                archivePath = zipFile.path,
+                archiveType = ArchiveType.ZIP,
+                entryPaths = listOf("big.gba"),
+                targetDir = targetDir.path,
+                replaceExisting = false,
+                expectedBytes = 3_000_000,
+                onBytesWritten = { written += it; job.cancel() },
+            )
+        }
+        job.join()
+
+        assertThat(written).isLessThan(3_000_000L)
+        assertThat(targetDir.listFiles()).isEmpty()
+        assertThat(zipFile.isFile).isTrue()
+    }
+
+    @Test
+    fun `cancelled move returns every file to its source`() = runTest {
+        val downloads = tempFolder.newFolder("downloads")
+        val sources = listOf("g.cue", "g.bin").map { File(downloads, it).apply { writeText(it) } }
+        val targetDir = tempFolder.newFolder("psx")
+        val extractor = buildExtractor(StandardTestDispatcher(testScheduler))
+
+        lateinit var job: Job
+        job = launch {
+            extractor.moveFiles(sources.map { it.path }, targetDir.path, false) { job.cancel() }
+        }
+        job.join()
+
+        assertThat(sources.map { it.readText() }).containsExactly("g.cue", "g.bin").inOrder()
+        assertThat(targetDir.listFiles()).isEmpty()
     }
 }

@@ -106,4 +106,52 @@ class RomFileGrouperTest {
         )
         assertThat(groups.single().members).containsExactly("GAME.CUE", "Game.Bin")
     }
+
+    @Test
+    fun `gdi claims its bin and raw tracks`() {
+        val gdi = """
+            3
+            1 0 4 2352 track01.bin 0
+            2 450 0 2352 "track 02.raw" 0
+            3 45000 4 2352 track03.bin 0
+        """.trimIndent()
+        assertThat(RomFileGrouper.parseGdiReferences(gdi))
+            .containsExactly("track01.bin", "track 02.raw", "track03.bin").inOrder()
+
+        val groups = grouper.group(
+            listOf("track01.bin", "track 02.raw", "track03.bin", "Game.gdi", "other.gba"),
+            mapOf("Game.gdi" to gdi),
+        )
+        assertThat(groups).hasSize(2)
+        assertThat(groups.first().primary).isEqualTo("Game.gdi")
+        assertThat(groups.first().members)
+            .containsExactly("Game.gdi", "track01.bin", "track 02.raw", "track03.bin")
+    }
+
+    @Test
+    fun `gdi track lines survive unquoted spaces and windows line ends`() {
+        assertThat(RomFileGrouper.parseGdiReferences("1\r\n1 0 4 2352 My Game (Track 1).bin 0\r\n"))
+            .containsExactly("My Game (Track 1).bin")
+    }
+
+    @Test
+    fun `gdi without readable content falls back to track names`() {
+        val groups = grouper.group(listOf("disc.gdi", "track01.bin", "track02.raw", "Pong.bin"))
+        assertThat(groups.first { it.primary == "disc.gdi" }.members)
+            .containsExactly("disc.gdi", "track01.bin", "track02.raw")
+        assertThat(groups.map { it.primary }).contains("Pong.bin")
+    }
+
+    @Test
+    fun `cue for the same tracks joins the gdi group`() {
+        val groups = grouper.group(
+            listOf("g.cue", "g.gdi", "track01.bin"),
+            mapOf(
+                "g.cue" to "FILE \"track01.bin\" BINARY",
+                "g.gdi" to "1\n1 0 4 2352 track01.bin 0\n",
+            ),
+        )
+        assertThat(groups.single().primary).isEqualTo("g.gdi")
+        assertThat(groups.single().members).containsExactly("g.cue", "g.gdi", "track01.bin")
+    }
 }

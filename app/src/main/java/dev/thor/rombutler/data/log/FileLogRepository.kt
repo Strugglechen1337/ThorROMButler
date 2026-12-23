@@ -130,6 +130,7 @@ class FileLogRepository @Inject constructor(
                     .put("created", org.json.JSONArray(info.createdFiles))
                     .put("restore", org.json.JSONArray(info.restoreTo))
                     .putOpt("archive", info.sourceArchivePath)
+                    .putOpt("archiveBytes", info.sourceArchiveBytes)
                     .toString()
             } ?: "-"
             return "$timestampMillis\t$level\t${if (undone) 1 else 0}\t$json\t" +
@@ -156,6 +157,7 @@ class FileLogRepository @Inject constructor(
                                 createdFiles = obj.getJSONArray("created").toStringList(),
                                 restoreTo = obj.getJSONArray("restore").toStringList(),
                                 sourceArchivePath = obj.optString("archive").takeIf { it.isNotEmpty() },
+                                sourceArchiveBytes = obj.optLong("archiveBytes").takeIf { it > 0 },
                             )
                         }.getOrNull()
                     },

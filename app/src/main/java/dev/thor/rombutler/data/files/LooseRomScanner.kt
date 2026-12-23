@@ -46,7 +46,7 @@ class LooseRomScanner @Inject constructor(
             .flatMap { (_, dirFiles) ->
                 val byName = dirFiles.associateBy { it.name }
                 val textContents = dirFiles
-                    .filter { it.extension.lowercase() in TEXT_EXTENSIONS && it.length() <= MAX_TEXT_BYTES }
+                    .filter { it.extension.lowercase() in RomFileGrouper.DESCRIPTOR_EXTENSIONS && it.length() <= MAX_TEXT_BYTES }
                     .mapNotNull { f -> runCatching { f.name to f.readText() }.getOrNull() }
                     .toMap()
 
@@ -65,6 +65,7 @@ class LooseRomScanner @Inject constructor(
 
     private fun collectRomFiles(dir: File, depth: Int, into: MutableList<File>) {
         val children = dir.listFiles() ?: return
+        val hasGdi = RomFileGrouper.hasGdiSheet(children.map { it.name })
         for (child in children) {
             when {
                 child.isDirectory -> {
@@ -74,7 +75,8 @@ class LooseRomScanner @Inject constructor(
                 }
 
                 child.isFile &&
-                    engine.isRomFileName(child.name) &&
+                    (engine.isRomFileName(child.name) ||
+                        (hasGdi && RomFileGrouper.isGdiTrackName(child.name))) &&
                     !biosDetector.isBios(child.name) -> into += child
             }
         }
@@ -101,6 +103,5 @@ class LooseRomScanner @Inject constructor(
     companion object {
         private const val MAX_DEPTH = 3
         private const val MAX_TEXT_BYTES = 64L * 1024
-        private val TEXT_EXTENSIONS = setOf("cue", "m3u")
     }
 }

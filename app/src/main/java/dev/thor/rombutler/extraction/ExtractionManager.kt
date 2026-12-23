@@ -10,11 +10,13 @@ import dev.thor.rombutler.domain.verification.DatIndex
 import dev.thor.rombutler.domain.verification.VerificationRepository
 import dev.thor.rombutler.domain.repository.LogRepository
 import dev.thor.rombutler.domain.repository.RomExtractor
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -138,6 +140,7 @@ class ExtractionManager @Inject constructor(
 
             try {
                 for ((index, task) in tasks.withIndex()) {
+                    ensureActive()
                     cancelledTaskName = task.primaryName
 
                     fun publishProgress() {
@@ -181,46 +184,56 @@ class ExtractionManager @Inject constructor(
                         )
                     }
 
-                    result.onSuccess { writtenFiles ->
-                        processed++
-                        processedIds += task.id
-                        val outcome = verifyAndMaybeRename(datIndex, writtenFiles, renameToDatName)
-                        val files = outcome.files
-                        // Structured undo info makes the log entry revertible
-                        val undo = when (val source = task.source) {
-                            is TaskSource.Archive -> UndoInfo(
-                                kind = UndoKind.EXTRACTED,
-                                createdFiles = files,
-                                sourceArchivePath = source.archivePath,
-                            )
+                    // The extractor rolled the group back; nothing to report.
+                    (result.exceptionOrNull() as? CancellationException)?.let { throw it }
 
-                            is TaskSource.Loose -> UndoInfo(
-                                kind = UndoKind.MOVED,
-                                createdFiles = files,
-                                restoreTo = task.entryPaths,
+                    // Files are in place now: a cancel arriving this late must
+                    // not swallow the log entry that makes them revertible.
+                    withContext(NonCancellable) {
+                        result.onSuccess { writtenFiles ->
+                            processed++
+                            processedIds += task.id
+                            val outcome = verifyAndMaybeRename(datIndex, writtenFiles, renameToDatName)
+                            val files = outcome.files
+                            // Structured undo info makes the log entry revertible
+                            val undo = when (val source = task.source) {
+                                is TaskSource.Archive -> UndoInfo(
+                                    kind = UndoKind.EXTRACTED,
+                                    createdFiles = files,
+                                    sourceArchivePath = source.archivePath,
+                                    sourceArchiveBytes = java.io.File(source.archivePath)
+                                        .length().takeIf { it > 0 },
+                                )
+
+                                is TaskSource.Loose -> UndoInfo(
+                                    kind = UndoKind.MOVED,
+                                    createdFiles = files,
+                                    restoreTo = task.entryPaths,
+                                )
+                            }
+                            logRepository.append(
+                                LogLevel.SUCCESS,
+                                "${task.primaryName} → ${task.targetDir} (${files.size} Datei(en))" +
+                                    outcome.logSuffix,
+                                undo = undo,
+                            )
+                        }.onFailure { error ->
+                            failed++
+                            val message = error.message ?: "Unbekannter Fehler"
+                            failures += ExtractionFailure(
+                                taskId = task.id,
+                                taskName = task.primaryName,
+                                message = message,
+                            )
+                            logRepository.append(
+                                LogLevel.ERROR,
+                                "${task.primaryName}: $message",
                             )
                         }
-                        logRepository.append(
-                            LogLevel.SUCCESS,
-                            "${task.primaryName} → ${task.targetDir} (${files.size} Datei(en))" +
-                                outcome.logSuffix,
-                            undo = undo,
-                        )
-                    }.onFailure { error ->
-                        failed++
-                        val message = error.message ?: "Unbekannter Fehler"
-                        failures += ExtractionFailure(
-                            taskId = task.id,
-                            taskName = task.primaryName,
-                            message = message,
-                        )
-                        logRepository.append(
-                            LogLevel.ERROR,
-                            "${task.primaryName}: $message",
-                        )
                     }
                 }
-            } catch (_: kotlinx.coroutines.CancellationException) {
+                ensureActive()
+            } catch (_: CancellationException) {
                 // Cancel mid-group: the extractor already rolled the group
                 // back. Finalization below runs in a NonCancellable context.
                 cancelled = true

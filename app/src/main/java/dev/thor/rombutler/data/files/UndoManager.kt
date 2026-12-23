@@ -17,7 +17,8 @@ import javax.inject.Singleton
  *   source archive still exists, otherwise the extracted copy is the only
  *   one and deleting it would lose the ROM.
  * - [UndoKind.MOVED]: moves the files back to their original paths
- *   (rename fast path, verified copy+delete across volumes).
+ *   (rename fast path, verified copy+delete across volumes). All or
+ *   nothing: conflicts are checked first and a failure puts files back.
  */
 @Singleton
 class UndoManager @Inject constructor(
@@ -34,13 +35,12 @@ class UndoManager @Inject constructor(
     }
 
     private fun undoExtraction(info: UndoInfo) {
-        val originalArchive = info.sourceArchivePath?.let(::File)
-        val archive = originalArchive?.takeIf { it.isFile }
-            ?: originalArchive?.let { original ->
-                File(File(original.parentFile, ".thor_trash"), original.name)
-                    .takeIf { it.isFile }
+        val original = info.sourceArchivePath?.let(::File)
+        val archiveExists = original != null &&
+            (listOf(original) + ArchiveTrash.candidatesFor(original)).any {
+                it.isFile && (info.sourceArchiveBytes == null || it.length() == info.sourceArchiveBytes)
             }
-        if (archive == null) {
+        if (!archiveExists) {
             throw IOException(
                 "Quellarchiv existiert nicht mehr – Rückgängig würde die einzige Kopie löschen",
             )
@@ -57,29 +57,50 @@ class UndoManager @Inject constructor(
     }
 
     private fun undoMove(info: UndoInfo) {
-        val restored = mutableListOf<File>()
-        for ((index, targetPath) in info.createdFiles.withIndex()) {
-            val target = File(targetPath)
-            val original = File(info.restoreTo.getOrNull(index) ?: continue)
+        val moves = info.createdFiles.map(::File).zip(info.restoreTo.map(::File))
+            // Already back in place: left over from an interrupted undo
+            .filterNot { (target, original) -> !target.exists() && original.isFile }
+        for ((target, original) in moves) {
             if (!target.isFile) {
                 throw IOException("Datei nicht mehr vorhanden: ${target.absolutePath}")
             }
             if (original.exists()) {
                 throw IOException("Ursprungspfad ist bereits belegt: ${original.absolutePath}")
             }
-            original.parentFile?.mkdirs()
-            if (!target.renameTo(original)) {
-                target.copyTo(original)
-                if (original.length() != target.length()) {
-                    original.delete()
-                    throw IOException("Kopie unvollständig (Größe weicht ab)")
-                }
-                target.delete()
+        }
+
+        val done = mutableListOf<Pair<File, File>>()
+        try {
+            for ((target, original) in moves) {
+                moveVerified(target, original)
+                done += target to original
             }
-            restored += target
+        } catch (error: Exception) {
+            for ((target, original) in done.asReversed()) {
+                runCatching { moveVerified(original, target) }
+            }
+            throw error
         }
         // The files left their targets — drop playlists that referenced them.
-        removeStalePlaylists(restored)
+        removeStalePlaylists(info.createdFiles.map(::File))
+    }
+
+    /** Moves [from] to the free path [to]; [from] survives any failure. */
+    private fun moveVerified(from: File, to: File) {
+        to.parentFile?.mkdirs()
+        if (from.renameTo(to)) return
+        try {
+            from.copyTo(to)
+            if (to.length() != from.length()) {
+                throw IOException("Kopie unvollständig (Größe weicht ab)")
+            }
+            if (!from.delete()) {
+                throw IOException("Datei nicht löschbar: ${from.absolutePath}")
+            }
+        } catch (error: Exception) {
+            if (from.isFile) to.delete()
+            throw error
+        }
     }
 
     /**
