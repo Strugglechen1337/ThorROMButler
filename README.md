@@ -69,7 +69,7 @@ läuft aber auf jedem Android-Smartphone ab Android 13.
   und benachrichtigt bei neuen Funden — einsortiert wird weiterhin nur nach
   deiner Bestätigung
 - 🩺 **Bibliotheks-Doktor**: zentraler Gesundheitscheck für falsch
-  einsortierte ROMs, defekte M3U-/CUE-Verweise, unlesbare Arcade-/Neo-Geo-ZIPs,
+  einsortierte ROMs, defekte M3U-/CUE-/GDI-Verweise, unlesbare Arcade-/Neo-Geo-ZIPs,
   Varianten sowie BIOS-, DAT- und Sicherungsbereitschaft. Sichere Reparaturen,
   Details, Ausblenden pro Lauf, Markdown-Bericht und optionaler SHA-256-Lauf mit Wegräumen exakter Duplikate (verschoben, nicht gelöscht).
   Bei mehreren Regionen/Revisionen empfiehlt er unverbindlich eine zur
@@ -271,7 +271,7 @@ newer.
   background and notifies you about new finds — sorting still only happens
   after your confirmation
 - 🩺 **Library Doctor**: central health check for misplaced ROMs, broken
-  M3U/CUE references, unreadable Arcade/Neo Geo ZIPs, variants, and BIOS, DAT,
+  M3U/CUE/GDI references, unreadable Arcade/Neo Geo ZIPs, variants, and BIOS, DAT,
   and backup readiness. Safe repairs, per-run hiding, a Markdown report, and
   an optional memory-efficient SHA-256 pass with cleanup of exact duplicates (moved, not deleted). For multiple regions or revisions
   it can recommend a clean, current variant suited to the device language,

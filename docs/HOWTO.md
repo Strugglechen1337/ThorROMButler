@@ -139,7 +139,7 @@ anders überlegst.
   komplette ROM-Verzeichnis 1:1; beim nächsten Lauf wird nur Neues kopiert.
   „Wiederherstellen" holt fehlende Dateien zurück und überschreibt nie etwas.
 - **Bibliotheks-Doktor**: Einstellungen → „Bibliotheks-Doktor öffnen". Ein Lauf
-  prüft Fehlzuordnungen, M3U-/CUE-Verweise, gepackte Arcade-/Neo-Geo-Sets sowie
+  prüft Fehlzuordnungen, M3U-/CUE-/GDI-Verweise, gepackte Arcade-/Neo-Geo-Sets sowie
   BIOS-, DAT- und Sicherungsstatus. Befunde zeigen Details, lassen sich für den
   Lauf ausblenden oder über die sichere Review-Ansicht korrigieren. Bei
   Varianten empfiehlt der Assistent anhand von Gerätesprache, Region,
@@ -299,7 +299,7 @@ your mind.
   complete ROM folder 1:1; the next run only copies what is new. "Restore"
   brings missing files back and never overwrites anything.
 - **Library Doctor**: Settings → "Open Library Doctor". One run checks
-  misplacements, M3U/CUE references, packed Arcade/Neo Geo sets, and BIOS, DAT,
+  misplacements, M3U/CUE/GDI references, packed Arcade/Neo Geo sets, and BIOS, DAT,
   and backup status. Findings show details and can be hidden for the run or
   repaired through the safe review flow. For variants, the assistant can
   recommend a candidate based on device language, region, dump quality, and
