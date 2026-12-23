@@ -39,6 +39,29 @@ object ArchiveTrash {
             .filter { it.isFile }
     }
 
+    /**
+     * Everything in the trash of [sourceDir] by file name, newest first. Reads
+     * the trash once; [candidatesFor] would do so for every single archive.
+     */
+    fun index(sourceDir: File): Map<String, List<File>> {
+        val root = File(sourceDir, DIR_NAME)
+        return (listOf(root) + slots(root).sortedByDescending { it.name.toLong() })
+            .flatMap { dir -> dir.listFiles().orEmpty().filter { it.isFile } }
+            .groupBy { it.name }
+    }
+
+    /**
+     * Moves [trashed] back to [original], or next to it under a free name when
+     * another file took its place. @return the restored file, `null` on failure.
+     */
+    fun restore(trashed: File, original: File): File? {
+        val parent = original.parentFile ?: return null
+        val target = IncomingFile.uniqueTarget(parent, original.name) ?: return null
+        if (!trashed.renameTo(target)) return null
+        trashed.parentFile?.takeIf { it.name.toLongOrNull() != null }?.delete() // only when empty
+        return target
+    }
+
     /** Deletes everything trashed longer than [RETENTION_MILLIS] ago. */
     fun purge(sourceDir: File, nowMillis: Long = System.currentTimeMillis()) {
         val root = File(sourceDir, DIR_NAME)

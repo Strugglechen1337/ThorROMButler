@@ -5,6 +5,8 @@ import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dev.thor.rombutler.domain.detection.RomFileGroup
 import dev.thor.rombutler.domain.detection.SystemRegistry
+import dev.thor.rombutler.domain.library.GameFolderName
+import dev.thor.rombutler.domain.model.ArchiveAnalysis
 import dev.thor.rombutler.domain.model.ArchiveType
 import dev.thor.rombutler.domain.model.DetectionResult
 import dev.thor.rombutler.domain.model.Confidence
@@ -94,6 +96,32 @@ internal fun ReviewItem.resolveTask(system: SystemDefinition): ResolvedReviewTas
         }
     }
 
+/**
+ * One review item per ROM in the archive. The id contains the full path inside
+ * the archive: "Disc 1/disc.gdi" and "Disc 2/disc.gdi" are different ROMs, and
+ * sharing an id would drop one of them.
+ */
+internal fun ArchiveAnalysis.Success.toReviewItems(sourceRoots: List<String>): List<ReviewItem> =
+    roms.map { rom ->
+        val primaryPath = rom.memberEntryPaths.firstOrNull() ?: rom.group.primary
+        ReviewItem(
+            id = "${archive.path}::$primaryPath",
+            source = RomSource.ArchiveEntry(
+                archivePath = archive.path,
+                archiveType = archive.type,
+                archiveFileName = archive.fileName,
+            ),
+            rom = rom,
+            gameFolder = GameFolderName.forArchive(
+                primaryName = rom.group.primary,
+                entryPath = primaryPath,
+                archivePath = archive.path,
+                onlyRom = roms.size == 1,
+                sourceRoots = sourceRoots,
+            ),
+        )
+    }
+
 private val PACKED_ARCHIVE_SYSTEM_IDS = setOf("arcade", "neogeo")
 
 /** Items per published UI-state update while applying many selections. */
@@ -110,6 +138,7 @@ private const val SELECTION_CHUNK = 250
  * @property targetOccupied whether any group file already exists at the
  *   target (duplicate) — the user must explicitly opt into replacing.
  * @property overwrite user chose to replace the existing duplicate files.
+ * @property gameFolder folder name on systems with one folder per game.
  */
 data class ReviewItem(
     val id: String,
@@ -122,6 +151,7 @@ data class ReviewItem(
     val overwrite: Boolean = false,
     /** True only when a successful run should reinforce local learning. */
     val learnSelection: Boolean = false,
+    val gameFolder: String = rom.group.primary.substringBeforeLast('.'),
 )
 
 /** One-shot feedback after a folder-creation run (formatted by the UI). */
@@ -204,6 +234,7 @@ class ReviewViewModel @Inject constructor(
 
     private suspend fun loadFromSession() {
         val settings = settingsRepository.settings.first()
+        val sourceRoots = listOfNotNull(settings.downloadPath) + settings.additionalSourcePaths
         val archiveItems = session.analyses.flatMap { analysis ->
             if (analysis.roms.isEmpty()) {
                 val memberNames = analysis.fallbackMembers.map {
@@ -237,17 +268,7 @@ class ReviewViewModel @Inject constructor(
                     ),
                 )
             } else {
-                analysis.roms.map { rom ->
-                    ReviewItem(
-                        id = "${analysis.archive.path}::${rom.group.primary}",
-                        source = RomSource.ArchiveEntry(
-                            archivePath = analysis.archive.path,
-                            archiveType = analysis.archive.type,
-                            archiveFileName = analysis.archive.fileName,
-                        ),
-                        rom = rom,
-                    )
-                }
+                analysis.toReviewItems(sourceRoots)
             }
         }
         val looseItems = session.looseRoms.map { rom ->
@@ -255,6 +276,11 @@ class ReviewViewModel @Inject constructor(
                 id = "loose::${rom.memberEntryPaths.firstOrNull() ?: rom.group.primary}",
                 source = RomSource.LooseFiles,
                 rom = rom,
+                gameFolder = GameFolderName.forLooseFile(
+                    primaryName = rom.group.primary,
+                    path = rom.memberEntryPaths.firstOrNull().orEmpty(),
+                    sourceRoots = sourceRoots,
+                ),
             )
         }
         // Items needing a decision come first (UNKNOWN > PROBABLE > CERTAIN)
@@ -333,9 +359,7 @@ class ReviewViewModel @Inject constructor(
      */
     private suspend fun targetDirFor(item: ReviewItem, system: SystemDefinition): String {
         val base = folderRepository.targetPathFor(system)
-        if (!system.gameSubfolder) return base
-        val gameName = item.rom.group.primary.substringBeforeLast('.')
-        return "$base/$gameName"
+        return if (system.gameSubfolder) "$base/${item.gameFolder}" else base
     }
 
     /** Applies the user's (or the CERTAIN prefill's) system choice. */

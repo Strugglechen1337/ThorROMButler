@@ -23,6 +23,8 @@ enum class UndoKind {
  *   undo is refused once it no longer exists (data would be lost).
  * @property sourceArchiveBytes size of that archive, so undo does not mistake
  *   another archive of the same name for it; `null` in older log entries.
+ * @property createdDir target folder if the action had to create it; undo
+ *   removes it again once it is empty.
  */
 data class UndoInfo(
     val kind: UndoKind,
@@ -30,6 +32,7 @@ data class UndoInfo(
     val restoreTo: List<String> = emptyList(),
     val sourceArchivePath: String? = null,
     val sourceArchiveBytes: Long? = null,
+    val createdDir: String? = null,
 )
 
 /**
@@ -40,6 +43,8 @@ data class UndoInfo(
  * @property message human-readable description.
  * @property undo revert info; `null` for non-revertible entries.
  * @property undone true once the entry was reverted.
+ * @property runId common id of all entries of one sorting run, so the run can
+ *   be reverted as a whole; `null` for other actions and older entries.
  */
 data class LogEntry(
     val timestampMillis: Long,
@@ -47,4 +52,5 @@ data class LogEntry(
     val message: String,
     val undo: UndoInfo? = null,
     val undone: Boolean = false,
+    val runId: Long? = null,
 )

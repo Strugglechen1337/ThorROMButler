@@ -15,10 +15,10 @@ interface LogRepository {
     val entries: Flow<List<LogEntry>>
 
     /** Appends an entry with the current timestamp. */
-    suspend fun append(level: LogLevel, message: String, undo: UndoInfo? = null)
+    suspend fun append(level: LogLevel, message: String, undo: UndoInfo? = null, runId: Long? = null)
 
-    /** Marks [entry] as reverted (its undo action must not run twice). */
-    suspend fun markUndone(entry: LogEntry)
+    /** Marks [entries] as reverted (their undo action must not run twice). */
+    suspend fun markUndone(entries: List<LogEntry>)
 
     /** Removes all entries. */
     suspend fun clear()

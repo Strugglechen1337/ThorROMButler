@@ -35,7 +35,6 @@ class FileArchiveScanner @Inject constructor(
 
         val results = mutableListOf<RomArchive>()
         for (root in roots) {
-            ArchiveTrash.purge(root)
             purgeInterruptedImports(root)
             scanDirectory(root, depth = 0, results = results)
         }
@@ -59,6 +58,9 @@ class FileArchiveScanner @Inject constructor(
         val children = dir.listFiles() ?: return
         for (child in children) {
             when {
+                // Archives are trashed next to where they were, also in subfolders
+                child.name == ArchiveTrash.DIR_NAME -> ArchiveTrash.purge(dir)
+
                 child.isDirectory -> {
                     if (depth < MAX_DEPTH && !child.name.startsWith(".")) {
                         scanDirectory(child, depth + 1, results)

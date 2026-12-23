@@ -47,7 +47,7 @@ class FileLogRepository @Inject constructor(
         scope.launch { _entries.value = runCatching { load() }.getOrDefault(emptyList()) }
     }
 
-    override suspend fun append(level: LogLevel, message: String, undo: UndoInfo?) =
+    override suspend fun append(level: LogLevel, message: String, undo: UndoInfo?, runId: Long?) =
         withContext(ioDispatcher) {
             mutex.withLock {
                 val entry = LogEntry(
@@ -55,15 +55,16 @@ class FileLogRepository @Inject constructor(
                     level = level,
                     message = message,
                     undo = undo,
+                    runId = runId,
                 )
-                val updated = (listOf(entry) + _entries.value).take(MAX_ENTRIES)
+                val updated = retained(listOf(entry) + _entries.value)
                 // Disk full / IO error: keep the in-memory entry, never crash the caller.
                 // Rotation is lazy: the file may grow by ROTATE_SLACK lines before it is
                 // rewritten, so a long sorting run does not rewrite the log per ROM.
                 runCatching {
                     logFile.appendText(entry.toLine() + "\n")
                     fileLines++
-                    if (fileLines > MAX_ENTRIES + ROTATE_SLACK) {
+                    if (fileLines > updated.size + ROTATE_SLACK) {
                         rewrite(updated)
                         fileLines = updated.size
                     }
@@ -72,10 +73,11 @@ class FileLogRepository @Inject constructor(
             }
         }
 
-    override suspend fun markUndone(entry: LogEntry) = withContext(ioDispatcher) {
+    override suspend fun markUndone(entries: List<LogEntry>) = withContext(ioDispatcher) {
+        val keys = entries.map { it.timestampMillis to it.message }.toSet()
         mutex.withLock {
             val updated = _entries.value.map {
-                if (it.timestampMillis == entry.timestampMillis && it.message == entry.message) {
+                if (it.timestampMillis to it.message in keys) {
                     it.copy(undone = true)
                 } else {
                     it
@@ -105,10 +107,8 @@ class FileLogRepository @Inject constructor(
         if (!logFile.isFile) return emptyList()
         val lines = logFile.readLines()
         fileLines = lines.size
-        return lines
-            .mapNotNull { it.toEntryOrNull() }
-            .asReversed() // file is oldest-first, UI wants newest-first
-            .take(MAX_ENTRIES)
+        // file is oldest-first, UI wants newest-first
+        return retained(lines.mapNotNull { it.toEntryOrNull() }.asReversed())
     }
 
     companion object {
@@ -120,10 +120,27 @@ class FileLogRepository @Inject constructor(
         /** Extra lines tolerated in the file before it is compacted. */
         private const val ROTATE_SLACK = 200
 
+        /** Safety net for [retained]; far beyond any real sorting run. */
+        private const val MAX_RUN_ENTRIES = 10_000
+
+        /**
+         * Applies the rotation cap to [entries] (newest first), but keeps the
+         * latest sorting run complete: otherwise a run with hundreds of ROMs
+         * could only be reverted in part.
+         */
+        internal fun retained(entries: List<LogEntry>): List<LogEntry> {
+            if (entries.size <= MAX_ENTRIES) return entries
+            val latestRun = entries.firstNotNullOfOrNull { it.runId }
+            val runSize = if (latestRun == null) 0 else entries.indexOfLast { it.runId == latestRun } + 1
+            return entries.take(runSize.coerceIn(MAX_ENTRIES, MAX_RUN_ENTRIES))
+        }
+
         // Line format v2: ts \t level \t undone(0/1) \t undoJson("-" = none) \t message
-        // (message last because it is the only free-text field). v1 lines
+        // (message last because it is the only free-text field). Entries of a run
+        // without undo data carry only {"run":id}, which older versions read as
+        // "no undo". v1 lines
         // (ts \t level \t message) are still parsed for existing logs.
-        private fun LogEntry.toLine(): String {
+        internal fun LogEntry.toLine(): String {
             val json = undo?.let { info ->
                 org.json.JSONObject()
                     .put("kind", info.kind.name)
@@ -131,41 +148,46 @@ class FileLogRepository @Inject constructor(
                     .put("restore", org.json.JSONArray(info.restoreTo))
                     .putOpt("archive", info.sourceArchivePath)
                     .putOpt("archiveBytes", info.sourceArchiveBytes)
+                    .putOpt("dir", info.createdDir)
+                    .putOpt("run", runId)
                     .toString()
-            } ?: "-"
+            } ?: runId?.let { org.json.JSONObject().put("run", it).toString() } ?: "-"
             return "$timestampMillis\t$level\t${if (undone) 1 else 0}\t$json\t" +
                 message.replace("\n", "\\n")
         }
 
-        private fun String.toEntryOrNull(): LogEntry? {
+        internal fun String.toEntryOrNull(): LogEntry? {
             val parts = split('\t', limit = 5)
             val timestamp = parts.getOrNull(0)?.toLongOrNull() ?: return null
             val level = parts.getOrNull(1)
                 ?.let { runCatching { LogLevel.valueOf(it) }.getOrNull() } ?: return null
             return when (parts.size) {
                 3 -> LogEntry(timestamp, level, parts[2].replace("\\n", "\n"))
-                5 -> LogEntry(
-                    timestampMillis = timestamp,
-                    level = level,
-                    message = parts[4].replace("\\n", "\n"),
-                    undone = parts[2] == "1",
-                    undo = parts[3].takeIf { it != "-" }?.let { json ->
-                        runCatching {
-                            val obj = org.json.JSONObject(json)
-                            UndoInfo(
-                                kind = UndoKind.valueOf(obj.getString("kind")),
-                                createdFiles = obj.getJSONArray("created").toStringList(),
-                                restoreTo = obj.getJSONArray("restore").toStringList(),
-                                sourceArchivePath = obj.optString("archive").takeIf { it.isNotEmpty() },
-                                sourceArchiveBytes = obj.optLong("archiveBytes").takeIf { it > 0 },
-                            )
-                        }.getOrNull()
-                    },
-                )
+                5 -> {
+                    val json = parts[3].takeIf { it != "-" }
+                        ?.let { runCatching { org.json.JSONObject(it) }.getOrNull() }
+                    LogEntry(
+                        timestampMillis = timestamp,
+                        level = level,
+                        message = parts[4].replace("\\n", "\n"),
+                        undone = parts[2] == "1",
+                        undo = json?.let { runCatching { it.toUndoInfo() }.getOrNull() },
+                        runId = json?.optLong("run")?.takeIf { it > 0 },
+                    )
+                }
 
                 else -> null
             }
         }
+
+        private fun org.json.JSONObject.toUndoInfo() = UndoInfo(
+            kind = UndoKind.valueOf(getString("kind")),
+            createdFiles = getJSONArray("created").toStringList(),
+            restoreTo = getJSONArray("restore").toStringList(),
+            sourceArchivePath = optString("archive").takeIf { it.isNotEmpty() },
+            sourceArchiveBytes = optLong("archiveBytes").takeIf { it > 0 },
+            createdDir = optString("dir").takeIf { it.isNotEmpty() },
+        )
 
         private fun org.json.JSONArray.toStringList(): List<String> =
             (0 until length()).map { getString(it) }

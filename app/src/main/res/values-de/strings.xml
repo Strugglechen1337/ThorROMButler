@@ -16,7 +16,7 @@
 
     <!-- What's new (pro Release aktualisieren!) -->
     <string name="whatsnew_title">Neu in Version %s</string>
-    <string name="whatsnew_body">• Arcade-ZIPs bleiben ganz und werden nicht mehr in Einzelteile zerlegt\n• Bibliotheks-Doktor zählt Spiele richtig, prüft .gdi-Dateien und erkennt eine veraltete Sicherung\n• Große Sammlungen: schnelleres Einsortieren und kein erneutes Analysieren bei jeder Rückkehr\n• Gamepad: Listen sind immer erreichbar, der Fokus ist deutlich zu sehen\n• Log und Fehlermeldungen auf Deutsch und Englisch\n\nAlle Details im Changelog auf GitHub.</string>
+    <string name="whatsnew_body">• Ganzen Durchlauf mit einem Knopf im Log zurücknehmen\n• Dreamcast: Spiele mit dem Namen disc.gdi bekommen je einen eigenen Ordner\n• Rückgängig holt das Archiv aus dem Papierkorb zurück\n• Der Papierkorb wird auch in Unterordnern geleert\n\nAlle Details im Changelog auf GitHub.</string>
 
     <!-- Setup screen -->
     <string name="setup_title">Einrichtung</string>
@@ -146,6 +146,20 @@
     <string name="log_empty">Noch keine Aktionen protokolliert.</string>
     <string name="log_undo">Rückgängig</string>
     <string name="log_undone">Rückgängig gemacht</string>
+    <plurals name="log_run_title">
+        <item quantity="one">Durchlauf · 1 ROM</item>
+        <item quantity="other">Durchlauf · %d ROMs</item>
+    </plurals>
+    <plurals name="log_run_undo">
+        <item quantity="one">1 ROM zurücknehmen</item>
+        <item quantity="other">Alle %d ROMs zurücknehmen</item>
+    </plurals>
+    <plurals name="log_run_confirm_title">
+        <item quantity="one">1 ROM zurücknehmen?</item>
+        <item quantity="other">%d ROMs zurücknehmen?</item>
+    </plurals>
+    <string name="log_run_confirm_text">Entpackte ROMs werden gelöscht, ihre Archive kommen aus dem Papierkorb zurück. Verschobene Dateien wandern an ihren alten Ort. ROMs, deren Archiv es nicht mehr gibt, bleiben liegen. Beim Einsortieren ersetzte Dateien lassen sich nicht zurückholen.</string>
+    <string name="log_run_undoing">Wird zurückgenommen …</string>
 
     <!-- Settings screen -->
     <string name="settings_title">Einstellungen</string>
@@ -478,6 +492,7 @@
     <string name="error_rom_folder_unset">ROM-Ordner ist nicht eingerichtet</string>
     <string name="error_rom_folder_missing">ROM-Ordner nicht gefunden: %s</string>
     <string name="error_undo_archive_missing">Quellarchiv existiert nicht mehr – Rückgängig würde die einzige Kopie löschen</string>
+    <string name="error_undo_archive_not_restored">Quellarchiv konnte nicht aus dem Papierkorb zurückgeholt werden: %s</string>
     <string name="error_undo_file_missing">Datei nicht mehr vorhanden: %s</string>
     <string name="error_undo_origin_taken">Ursprungspfad ist bereits belegt: %s</string>
     <string name="error_file_not_deleted">Datei nicht löschbar: %s</string>
@@ -505,6 +520,14 @@
     <string name="log_patch_applied">Patch angewendet: %1$s + %2$s → %3$s</string>
     <string name="log_undo_done">Rückgängig gemacht: %s</string>
     <string name="log_undo_failed">Rückgängig fehlgeschlagen: %s</string>
+    <plurals name="log_run_undone">
+        <item quantity="one">1 ROM zurückgenommen</item>
+        <item quantity="other">%d ROMs zurückgenommen</item>
+    </plurals>
+    <plurals name="log_run_undo_failed">
+        <item quantity="one">1 ROM ließ sich nicht zurücknehmen (%2$s)</item>
+        <item quantity="other">%1$d ROMs ließen sich nicht zurücknehmen (erster Grund: %2$s)</item>
+    </plurals>
     <string name="log_backup_action">ROM-Sicherung</string>
     <string name="log_restore_action">Wiederherstellung</string>
     <string name="log_backup_failed">%1$s fehlgeschlagen: %2$s</string>

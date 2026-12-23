@@ -93,7 +93,10 @@ ausgeschaltetem Display). Quellarchive bleiben standardmäßig im Download-Ordne
 optional kannst du sie löschen oder für sieben Tage in den Papierkorb verschieben.
 
 Jede Aktion steht im **Log** — inklusive **Rückgängig**, falls du es dir
-anders überlegst.
+anders überlegst. Über einem Durchlauf mit mehreren ROMs steht zusätzlich
+**„Alle n ROMs zurücknehmen"**. Archive aus dem Papierkorb liegen danach wieder
+an ihrem alten Platz. ROMs, deren Archiv schon endgültig gelöscht ist, bleiben
+im Systemordner.
 
 ### Gut zu wissen
 
@@ -255,7 +258,9 @@ remain in the download folder by default; optionally, they can be deleted or
 kept in the trash for seven days.
 
 Every action is recorded in the **log** — including **undo** if you change
-your mind.
+your mind. A run with several ROMs also offers **"Undo all n ROMs"** above its
+entries. Archives from the trash are back in their old place afterwards. ROMs
+whose archive has already been deleted for good stay in the system folder.
 
 ### Good to know
 

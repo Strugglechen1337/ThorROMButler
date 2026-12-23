@@ -13,11 +13,12 @@ import javax.inject.Inject
 import javax.inject.Singleton
 
 /**
- * Reverts a logged sort action.
+ * Reverts logged sort actions.
  *
  * - [UndoKind.EXTRACTED]: deletes the extracted files — but ONLY while the
  *   source archive still exists, otherwise the extracted copy is the only
- *   one and deleting it would lose the ROM.
+ *   one and deleting it would lose the ROM. An archive in the trash is put
+ *   back first, because the trash is emptied after a few days.
  * - [UndoKind.MOVED]: moves the files back to their original paths
  *   (rename fast path, verified copy+delete across volumes). All or
  *   nothing: conflicts are checked first and a failure puts files back.
@@ -27,36 +28,79 @@ class UndoManager @Inject constructor(
     @param:IoDispatcher private val ioDispatcher: CoroutineDispatcher,
 ) {
 
-    suspend fun undo(info: UndoInfo): Result<Unit> = withContext(ioDispatcher) {
-        runCatching {
-            when (info.kind) {
-                UndoKind.EXTRACTED -> undoExtraction(info)
-                UndoKind.MOVED -> undoMove(info)
-            }
-        }
-    }
+    suspend fun undo(info: UndoInfo): Result<Unit> = undoAll(listOf(info)).single()
 
-    private fun undoExtraction(info: UndoInfo) {
-        val original = info.sourceArchivePath?.let(::File)
-        val archiveExists = original != null &&
-            (listOf(original) + ArchiveTrash.candidatesFor(original)).any {
-                it.isFile && (info.sourceArchiveBytes == null || it.length() == info.sourceArchiveBytes)
+    /**
+     * Reverts [infos] one after the other; a failure does not stop the rest.
+     * Folder-wide work is done once for all of them, so reverting hundreds of
+     * ROMs does not read the same large folders again and again.
+     *
+     * @param onProgress gets the number of finished actions; `false` stops.
+     * @return one result per finished action, in the order of [infos].
+     */
+    suspend fun undoAll(
+        infos: List<UndoInfo>,
+        onProgress: (Int) -> Boolean = { true },
+    ): List<Result<Unit>> = withContext(ioDispatcher) {
+        val batch = Batch()
+        val results = mutableListOf<Result<Unit>>()
+        for (info in infos) {
+            results += runCatching {
+                when (info.kind) {
+                    UndoKind.EXTRACTED -> undoExtraction(info, batch)
+                    UndoKind.MOVED -> undoMove(info, batch)
+                }
             }
-        if (!archiveExists) {
-            throw UserFacingException(R.string.error_undo_archive_missing)
+            if (!onProgress(results.size)) break
         }
-        val removed = info.createdFiles.map(::File)
-        removed.forEach { it.delete() }
         // A generated .m3u that now references a deleted disc would be a
         // dangling playlist — remove it as part of the undo.
-        removeStalePlaylists(removed)
-        // Remove a now-empty per-game subfolder (Dreamcast etc.)
-        removed.firstOrNull()?.parentFile
-            ?.takeIf { it.listFiles()?.isEmpty() == true }
-            ?.delete()
+        removeStalePlaylists(batch.removed)
+        batch.dirs.filter { it.list()?.isEmpty() == true }.forEach { it.delete() }
+        results
     }
 
-    private fun undoMove(info: UndoInfo) {
+    /** State shared by all actions of one [undoAll] call. */
+    private class Batch {
+        /** Files that left their target folder. */
+        val removed = mutableListOf<File>()
+
+        /** Folders to delete in the end when nothing is left in them. */
+        val dirs = linkedSetOf<File>()
+
+        private val trash = HashMap<File, Map<String, List<File>>>()
+
+        fun trashed(original: File): List<File> {
+            val dir = original.parentFile ?: return emptyList()
+            return trash.getOrPut(dir) { ArchiveTrash.index(dir) }[original.name].orEmpty()
+        }
+    }
+
+    private fun undoExtraction(info: UndoInfo, batch: Batch) {
+        val original = info.sourceArchivePath?.let(::File)
+            ?: throw UserFacingException(R.string.error_undo_archive_missing)
+        fun isSource(file: File) = file.isFile &&
+            (info.sourceArchiveBytes == null || file.length() == info.sourceArchiveBytes)
+
+        if (!isSource(original)) {
+            val trashed = batch.trashed(original).firstOrNull(::isSource)
+                ?: throw UserFacingException(R.string.error_undo_archive_missing)
+            ArchiveTrash.restore(trashed, original)
+                ?: throw UserFacingException(R.string.error_undo_archive_not_restored, original.name)
+        }
+
+        val files = info.createdFiles.map(::File)
+        for (file in files) {
+            if (!file.delete() && file.exists()) {
+                throw UserFacingException(R.string.error_file_not_deleted, file.absolutePath)
+            }
+            batch.removed += file
+        }
+        // A per-game subfolder (Dreamcast etc.) goes once it is empty
+        files.firstOrNull()?.parentFile?.let { batch.dirs += it }
+    }
+
+    private fun undoMove(info: UndoInfo, batch: Batch) {
         val moves = info.createdFiles.map(::File).zip(info.restoreTo.map(::File))
             // Already back in place: left over from an interrupted undo
             .filterNot { (target, original) -> !target.exists() && original.isFile }
@@ -81,8 +125,8 @@ class UndoManager @Inject constructor(
             }
             throw error
         }
-        // The files left their targets — drop playlists that referenced them.
-        removeStalePlaylists(info.createdFiles.map(::File))
+        batch.removed += info.createdFiles.map(::File)
+        info.createdDir?.let { batch.dirs += File(it) }
     }
 
     /** Moves [from] to the free path [to]; [from] survives any failure. */
@@ -112,7 +156,7 @@ class UndoManager @Inject constructor(
         removedFiles.groupBy { it.parentFile }.forEach { (dir, files) ->
             if (dir == null) return@forEach
             val removedNames = files.map { it.name.lowercase() }.toSet()
-            dir.listFiles { f: File -> f.isFile && f.extension.equals("m3u", ignoreCase = true) }
+            dir.listFiles { f: File -> f.extension.equals("m3u", ignoreCase = true) && f.isFile }
                 .orEmpty()
                 .forEach { playlist ->
                     val references = runCatching { playlist.readLines() }

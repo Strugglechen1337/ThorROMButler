@@ -127,6 +127,7 @@ class ExtractionManager @Inject constructor(
         serviceLauncher.launch()
 
         runJob = scope.launch {
+            val runId = System.currentTimeMillis()
             romExtractor.startRun()
             // DAT verification is optional: empty index = feature disabled
             val datIndex = runCatching { verificationRepository.index() }
@@ -163,6 +164,7 @@ class ExtractionManager @Inject constructor(
                     lastShownFraction = -1f
                     publishProgress()
 
+                    val createdDir = task.targetDir.takeUnless { java.io.File(it).exists() }
                     val result = when (val source = task.source) {
                         is TaskSource.Archive -> romExtractor.extractGroup(
                             archivePath = source.archivePath,
@@ -207,12 +209,14 @@ class ExtractionManager @Inject constructor(
                                     sourceArchivePath = source.archivePath,
                                     sourceArchiveBytes = java.io.File(source.archivePath)
                                         .length().takeIf { it > 0 },
+                                    createdDir = createdDir,
                                 )
 
                                 is TaskSource.Loose -> UndoInfo(
                                     kind = UndoKind.MOVED,
                                     createdFiles = files,
                                     restoreTo = task.entryPaths,
+                                    createdDir = createdDir,
                                 )
                             }
                             logRepository.append(
@@ -225,6 +229,7 @@ class ExtractionManager @Inject constructor(
                                     files.size,
                                 ) + outcome.logSuffix,
                                 undo = undo,
+                                runId = runId,
                             )
                         }.onFailure { error ->
                             failed++
@@ -237,6 +242,7 @@ class ExtractionManager @Inject constructor(
                             logRepository.append(
                                 LogLevel.ERROR,
                                 "${task.primaryName}: $message",
+                                runId = runId,
                             )
                         }
                     }
@@ -265,6 +271,7 @@ class ExtractionManager @Inject constructor(
                                     created.playlist.name,
                                     created.discCount,
                                 ),
+                                runId = runId,
                             )
                         }
                     }
@@ -274,6 +281,7 @@ class ExtractionManager @Inject constructor(
                     logRepository.append(
                         LogLevel.INFO,
                         texts.get(R.string.log_cancelled, cancelledTaskName ?: tasks.first().primaryName),
+                        runId = runId,
                     )
                 }
 
@@ -296,11 +304,13 @@ class ExtractionManager @Inject constructor(
                                         },
                                         cleanup.archiveFileName,
                                     ),
+                                    runId = runId,
                                 )
                             } else {
                                 logRepository.append(
                                     LogLevel.ERROR,
                                     texts.get(R.string.log_archive_not_deleted, cleanup.archiveFileName),
+                                    runId = runId,
                                 )
                             }
                         }
