@@ -47,7 +47,7 @@ läuft aber auf jedem Android-Smartphone ab Android 13.
   einen Zielordner-Vorschlag. Du entscheidest immer selbst - einzeln oder mit
   "Alle übernehmen".
 - 📦 **Archiv-Analyse ohne Entpacken**: Inhalte werden direkt im Archiv gelesen;
-  `.bin`+`.cue` und `.m3u` werden als Einheit behandelt, BIOS-Dateien erkannt
+  `.bin`+`.cue`, `.gdi` und `.m3u` werden als Einheit behandelt, BIOS-Dateien erkannt
   und aus der ROM-Liste herausgehalten
 - 🧰 **BIOS-Einsortierung**: erkannte BIOS-/Firmware-Dateien (scph*,
   gba_bios, Kickstart, syscard, …) wandern mit einem Tipp in deinen
@@ -251,7 +251,7 @@ newer.
   suggested target folder. You always decide what gets applied, one item at a
   time or in bulk.
 - 📦 **Archive analysis without extraction**: archive entries are read directly;
-  `.bin`+`.cue` and `.m3u` files are treated as one unit, while BIOS files are
+  `.bin`+`.cue`, `.gdi` and `.m3u` files are treated as one unit, while BIOS files are
   detected and kept out of the ROM list
 - 🧰 **BIOS sorting**: detected BIOS/firmware files (scph*, gba_bios,
   Kickstart, syscard, …) move to your BIOS folder with one tap —

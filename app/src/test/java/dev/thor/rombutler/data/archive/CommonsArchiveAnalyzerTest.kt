@@ -328,4 +328,32 @@ class CommonsArchiveAnalyzerTest {
                 32L + "FILE \"game.bin\" BINARY".length,
             )
     }
+
+    @Test
+    fun `dreamcast gdi game is one unit including raw tracks`() = runTest {
+        val zipFile = tempFolder.newFile("Game.zip")
+        writeZip(
+            zipFile,
+            mapOf(
+                "Game/Game.gdi" to (
+                    "3\n1 0 4 2352 track01.bin 0\n2 450 0 2352 track02.raw 0\n" +
+                        "3 45000 4 2352 track03.bin 0\n"
+                    ).toByteArray(),
+                "Game/track01.bin" to ByteArray(50),
+                "Game/track02.raw" to ByteArray(60),
+                "Game/track03.bin" to ByteArray(70),
+                "photos/holiday.raw" to ByteArray(10),
+            ),
+        )
+
+        val success = buildAnalyzer(StandardTestDispatcher(testScheduler))
+            .analyze(romArchive(zipFile)) as ArchiveAnalysis.Success
+
+        val rom = success.roms.single()
+        assertThat(rom.detection.system?.id).isEqualTo("dreamcast")
+        assertThat(rom.memberEntryPaths).containsExactly(
+            "Game/Game.gdi", "Game/track01.bin", "Game/track02.raw", "Game/track03.bin",
+        )
+        assertThat(success.otherExtensions).containsExactly("raw") // the photo only
+    }
 }

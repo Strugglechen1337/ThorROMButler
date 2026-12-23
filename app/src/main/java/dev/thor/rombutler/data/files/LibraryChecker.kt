@@ -107,11 +107,15 @@ class LibraryChecker @Inject constructor(
                 }
 
             // Group per directory (bin+cue stays together), then question
-            // only groups with a CERTAIN detection that disagrees.
-            romFiles.groupBy { it.parentFile?.absolutePath.orEmpty() }
+            // only groups with a CERTAIN detection that disagrees. Moving a
+            // misplaced game must take ALL its tracks along, hence the exact
+            // references and the .raw tracks that do not count as ROMs.
+            (romFiles + libraryFiles.filter { RomFileGrouper.isGdiTrackName(it.name) })
+                .distinct()
+                .groupBy { it.parentFile?.absolutePath.orEmpty() }
                 .forEach { (_, dirFiles) ->
                     val byName = dirFiles.associateBy { it.name }
-                    for (group in grouper.group(byName.keys.toList())) {
+                    for (group in grouper.group(byName.keys.toList(), descriptorTexts(dirFiles))) {
                         val primary = byName.getValue(group.primary)
                         val detection = detect(primary)
                         if (detection.confidence == Confidence.CERTAIN &&
@@ -185,6 +189,14 @@ class LibraryChecker @Inject constructor(
         }
     }
 
+    private fun descriptorTexts(files: List<File>): Map<String, String> = files
+        .filter {
+            it.extension.lowercase() in RomFileGrouper.DESCRIPTOR_EXTENSIONS &&
+                it.length() <= MAX_DESCRIPTOR_BYTES
+        }
+        .mapNotNull { file -> runCatching { file.name to file.readText() }.getOrNull() }
+        .toMap()
+
     /** Extension first, header only when needed — NO folder hint here. */
     private fun detect(file: File): dev.thor.rombutler.domain.model.DetectionResult {
         val byName = engine.detect(file.name)
@@ -201,6 +213,7 @@ class LibraryChecker @Inject constructor(
 
     companion object {
         private const val MAX_DEPTH = 2 // system folder + per-game subfolders
+        private const val MAX_DESCRIPTOR_BYTES = 64L * 1024
         private val PACKED_ZIP_SYSTEMS = setOf("arcade", "neogeo")
 
         private val TAG_GROUPS = Regex("""[(\[][^)\]]*[)\]]""")

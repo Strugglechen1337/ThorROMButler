@@ -8,7 +8,7 @@ import javax.inject.Singleton
  * e.g. `game.cue` + `game.bin` or an `.m3u` playlist with its discs.
  *
  * @property primary the file that drives detection and naming
- *   (`.m3u` > `.cue` > the file itself).
+ *   (`.m3u` > `.gdi` > `.cue` > the file itself).
  * @property members all files of the group including [primary].
  */
 data class RomFileGroup(
@@ -22,9 +22,11 @@ data class RomFileGroup(
  * Grouping rules (in priority order):
  * 1. `.m3u` playlists claim every file they reference (content provided)
  *    plus, as fallback, all `.cue`/`.chd` files sharing their base name.
- * 2. `.cue` sheets claim the `.bin` tracks they reference (content
+ * 2. `.gdi` sheets (Dreamcast) claim the `.bin`/`.raw` tracks they reference,
+ *    plus a `.cue` describing the same tracks.
+ * 3. `.cue` sheets claim the `.bin` tracks they reference (content
  *    provided) or, as fallback, all `.bin` files sharing their base name.
- * 3. Everything else forms a single-file group.
+ * 4. Everything else forms a single-file group.
  */
 @Singleton
 class RomFileGrouper @Inject constructor() {
@@ -32,7 +34,7 @@ class RomFileGrouper @Inject constructor() {
     /**
      * @param fileNames plain file names (no paths) of one folder/archive.
      * @param textContents optional contents of small text-based files
-     *   (`.cue`, `.m3u`), keyed by file name — enables exact reference
+     *   ([DESCRIPTOR_EXTENSIONS]), keyed by file name — enables exact reference
      *   resolution instead of the base-name heuristic.
      */
     fun group(
@@ -52,19 +54,37 @@ class RomFileGrouper @Inject constructor() {
                 .ifEmpty {
                     remaining.filter {
                         it != m3u && it.baseName() == m3u.baseName() &&
-                            (it.hasExtension("cue") || it.hasExtension("chd") || it.hasExtension("bin"))
+                            (it.hasExtension("cue") || it.hasExtension("chd") ||
+                                it.hasExtension("bin") || it.hasExtension("gdi"))
                     }
                 }
-            // Pull in bin tracks of referenced cue sheets as well
-            val withTracks = referenced + referenced
-                .filter { it.hasExtension("cue") }
-                .flatMap { cue -> cueMembers(cue, remaining, textContents) }
+            // Pull in the tracks of referenced cue/gdi sheets as well
+            val withTracks = referenced + referenced.flatMap { sheet ->
+                when {
+                    sheet.hasExtension("cue") -> cueMembers(sheet, remaining, textContents)
+                    sheet.hasExtension("gdi") -> gdiMembers(sheet, remaining, textContents)
+                    else -> emptyList()
+                }
+            }
             val members = (listOf(m3u) + withTracks).distinct()
             groups += RomFileGroup(primary = m3u, members = members)
             remaining.removeAll(members)
         }
 
-        // Pass 2: cue sheets
+        // Pass 2: gdi sheets — before cue, because some dumps ship both
+        for (gdi in fileNames.filter { it.hasExtension("gdi") }) {
+            if (gdi !in remaining) continue
+            val tracks = gdiMembers(gdi, remaining, textContents)
+            val sameTracksCues = remaining.filter { it.hasExtension("cue") }.filter { cue ->
+                val cueTracks = cueMembers(cue, remaining, textContents)
+                cueTracks.isNotEmpty() && tracks.containsAll(cueTracks)
+            }
+            val members = (listOf(gdi) + tracks + sameTracksCues).distinct()
+            groups += RomFileGroup(primary = gdi, members = members)
+            remaining.removeAll(members)
+        }
+
+        // Pass 3: cue sheets
         for (cue in fileNames.filter { it.hasExtension("cue") }) {
             if (cue !in remaining) continue
             val members = (listOf(cue) + cueMembers(cue, remaining, textContents)).distinct()
@@ -72,7 +92,7 @@ class RomFileGrouper @Inject constructor() {
             remaining.removeAll(members)
         }
 
-        // Pass 3: everything else stands alone
+        // Pass 4: everything else stands alone
         for (file in remaining) {
             groups += RomFileGroup(primary = file, members = listOf(file))
         }
@@ -93,7 +113,65 @@ class RomFileGrouper @Inject constructor() {
         return pool.filter { it != cue && it.hasExtension("bin") && it.baseName() == cue.baseName() }
     }
 
+    /** Tracks belonging to [gdi]: referenced in content, else by name. */
+    private fun gdiMembers(
+        gdi: String,
+        pool: List<String>,
+        textContents: Map<String, String>,
+    ): List<String> {
+        val referenced = textContents[gdi]
+            ?.let(::parseGdiReferences)
+            ?.mapNotNull { ref -> pool.findByNameIgnoreCase(ref) }
+            .orEmpty()
+        if (referenced.isNotEmpty()) return referenced
+        val tracks = pool.filter { it.hasExtension("bin") || it.hasExtension(GDI_TRACK_EXTENSION) }
+        val sameStem = tracks.filter { it.startsWith(gdi.baseName(), ignoreCase = true) }
+        val onlyGdi = pool.count { it.hasExtension("gdi") } == 1
+        return if (sameStem.isEmpty() && onlyGdi) {
+            tracks.filter { GENERIC_TRACK_NAME.containsMatchIn(it) }
+        } else {
+            sameStem
+        }
+    }
+
     companion object {
+        /** Small text files listing the other files of a game. */
+        val DESCRIPTOR_EXTENSIONS = setOf("cue", "m3u", "gdi")
+
+        /**
+         * Dreamcast audio tracks. The extension alone says nothing (camera
+         * images use it too), so it only counts next to a `.gdi`.
+         */
+        private const val GDI_TRACK_EXTENSION = "raw"
+
+        private val GENERIC_TRACK_NAME = Regex("""^track\s*\d+""", RegexOption.IGNORE_CASE)
+
+        /** `<track> <lba> <type> <sector size> <file> <offset>` */
+        private val GDI_TRACK_LINE =
+            Regex("""^\d+\s+\d+\s+\d+\s+\d+\s+(?:"([^"]+)"|(.+?))\s+-?\d+$""")
+
+        /** File names referenced by the track lines of a gdi sheet. */
+        fun parseGdiReferences(gdiContent: String): List<String> =
+            gdiContent.lineSequence()
+                .mapNotNull { GDI_TRACK_LINE.find(it.trim()) }
+                .map { match -> match.groupValues[1].ifEmpty { match.groupValues[2] }.trim() }
+                .toList()
+
+        /** References of any descriptor file, chosen by [extension]. */
+        fun parseReferences(extension: String, content: String): List<String> =
+            when (extension.lowercase()) {
+                "m3u" -> parsePlaylistReferences(content)
+                "cue" -> parseCueReferences(content)
+                "gdi" -> parseGdiReferences(content)
+                else -> emptyList()
+            }
+
+        /** Whether a folder with [fileNames] can contain `.raw` game tracks. */
+        fun hasGdiSheet(fileNames: Iterable<String>): Boolean =
+            fileNames.any { it.hasExtension("gdi") }
+
+        fun isGdiTrackName(fileName: String): Boolean = fileName.hasExtension(GDI_TRACK_EXTENSION)
+
         private val CUE_FILE_LINE = Regex(
             pattern = """^\s*FILE\s+(?:"([^"]+)"|(\S+))""",
             options = setOf(RegexOption.IGNORE_CASE, RegexOption.MULTILINE),
