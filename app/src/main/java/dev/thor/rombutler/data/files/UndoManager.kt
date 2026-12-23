@@ -1,8 +1,10 @@
 package dev.thor.rombutler.data.files
 
+import dev.thor.rombutler.R
 import dev.thor.rombutler.di.IoDispatcher
 import dev.thor.rombutler.domain.model.UndoInfo
 import dev.thor.rombutler.domain.model.UndoKind
+import dev.thor.rombutler.domain.text.UserFacingException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.withContext
 import java.io.File
@@ -41,9 +43,7 @@ class UndoManager @Inject constructor(
                 it.isFile && (info.sourceArchiveBytes == null || it.length() == info.sourceArchiveBytes)
             }
         if (!archiveExists) {
-            throw IOException(
-                "Quellarchiv existiert nicht mehr – Rückgängig würde die einzige Kopie löschen",
-            )
+            throw UserFacingException(R.string.error_undo_archive_missing)
         }
         val removed = info.createdFiles.map(::File)
         removed.forEach { it.delete() }
@@ -62,10 +62,10 @@ class UndoManager @Inject constructor(
             .filterNot { (target, original) -> !target.exists() && original.isFile }
         for ((target, original) in moves) {
             if (!target.isFile) {
-                throw IOException("Datei nicht mehr vorhanden: ${target.absolutePath}")
+                throw UserFacingException(R.string.error_undo_file_missing, target.absolutePath)
             }
             if (original.exists()) {
-                throw IOException("Ursprungspfad ist bereits belegt: ${original.absolutePath}")
+                throw UserFacingException(R.string.error_undo_origin_taken, original.absolutePath)
             }
         }
 
@@ -92,10 +92,10 @@ class UndoManager @Inject constructor(
         try {
             from.copyTo(to)
             if (to.length() != from.length()) {
-                throw IOException("Kopie unvollständig (Größe weicht ab)")
+                throw UserFacingException(R.string.error_copy_incomplete)
             }
             if (!from.delete()) {
-                throw IOException("Datei nicht löschbar: ${from.absolutePath}")
+                throw UserFacingException(R.string.error_file_not_deleted, from.absolutePath)
             }
         } catch (error: Exception) {
             if (from.isFile) to.delete()

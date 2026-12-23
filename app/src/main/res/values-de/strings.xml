@@ -16,7 +16,7 @@
 
     <!-- What's new (pro Release aktualisieren!) -->
     <string name="whatsnew_title">Neu in Version %s</string>
-    <string name="whatsnew_body">• Dreamcast-Spiele (GDI) bleiben komplett zusammen, inklusive .raw-Spuren\n• Papierkorb hält Archive wirklich 7 Tage, auch bei gleichen Namen\n• Rückgängig und Abbrechen arbeiten zuverlässiger\n• Duplikate aufräumen schützt Spuren und .gdi/.cue-Dateien\n\nAlle Details im Changelog auf GitHub.</string>
+    <string name="whatsnew_body">• Arcade-ZIPs bleiben ganz und werden nicht mehr in Einzelteile zerlegt\n• Bibliotheks-Doktor zählt Spiele richtig, prüft .gdi-Dateien und erkennt eine veraltete Sicherung\n• Große Sammlungen: schnelleres Einsortieren und kein erneutes Analysieren bei jeder Rückkehr\n• Gamepad: Listen sind immer erreichbar, der Fokus ist deutlich zu sehen\n• Log und Fehlermeldungen auf Deutsch und Englisch\n\nAlle Details im Changelog auf GitHub.</string>
 
     <!-- Setup screen -->
     <string name="setup_title">Einrichtung</string>
@@ -53,7 +53,7 @@
     <string name="scan_permission_missing_hint">Ohne die Berechtigung „Verwaltung aller Dateien" kann der Butler nicht scannen oder einsortieren.</string>
     <string name="scan_empty_hint">Im Download-Ordner liegen keine Archive (ZIP, 7z, RAR) und keine losen ROM-Dateien.</string>
     <string name="scan_found_summary">%1$d sicher · %2$d zu prüfen</string>
-    <string name="scan_found_count">%d Funde</string>
+    <string name="scan_found_count">Archive: %1$d · Lose ROMs: %2$d</string>
     <string name="scan_loose_title">Lose ROM-Dateien (%d)</string>
     <string name="scan_rar5_unsupported">RAR5 wird nicht unterstützt – bitte als ZIP oder 7z laden.</string>
 
@@ -101,7 +101,7 @@
     <string name="review_title">Zuordnung</string>
     <string name="review_source">aus %1$s · %2$s</string>
     <string name="review_source_loose">Download-Ordner (lose)</string>
-    <string name="review_source_archive_fallback">Archivinhalt (wird entpackt; Arcade-/Neo-Geo-ZIPs bleiben gepackt)</string>
+    <string name="review_source_archive_fallback">ganzem Archiv (Arcade/Neo Geo bleibt gepackt)</string>
     <string name="review_accept_all">Alle übernehmen (%d)</string>
     <string name="review_duplicate_skip">Bereits im Zielordner vorhanden – wird übersprungen</string>
     <string name="review_duplicate_replace">Vorhandene Datei wird ERSETZT</string>
@@ -451,5 +451,76 @@
     <plurals name="notification_watcher_text">
         <item quantity="one">1 neuer Fund im Download-Ordner – antippen zum Einsortieren</item>
         <item quantity="other">%d neue Funde im Download-Ordner – antippen zum Einsortieren</item>
+    </plurals>
+
+    <!-- Log entries and error texts created outside of the screens -->
+    <string name="log_clear_confirm_title">Log leeren?</string>
+    <string name="log_clear_confirm_text">Alle Einträge werden entfernt. Danach lassen sich ältere Aktionen nicht mehr rückgängig machen.</string>
+    <string name="error_unknown">Unbekannter Fehler</string>
+    <string name="error_source_archive_missing">Quellarchiv nicht gefunden: %s</string>
+    <string name="error_source_file_missing">Quelldatei nicht gefunden: %s</string>
+    <string name="error_source_not_deleted">Quelle konnte nicht gelöscht werden: %s</string>
+    <string name="error_folder_not_created">Ordner konnte nicht angelegt werden: %s</string>
+    <string name="error_storage_full">Zu wenig Speicherplatz: benötigt %1$d MB, frei %2$d MB</string>
+    <string name="error_duplicate_entries">Mehrere Archiveinträge haben denselben Dateinamen: %s</string>
+    <string name="error_target_exists">Ziel existiert bereits: %s</string>
+    <string name="error_target_not_backed_up">Vorhandene Datei konnte nicht gesichert werden: %s</string>
+    <string name="error_target_not_written">Datei konnte nicht übernommen werden: %s</string>
+    <string name="error_copy_incomplete">Kopie unvollständig (Größe weicht ab)</string>
+    <string name="error_extract_memory">Zu wenig Arbeitsspeicher beim Entpacken. Das Archiv nutzt vermutlich eine sehr große 7z/LZMA2-Kompression. Bitte am PC als ZIP oder als 7z mit kleinerem Wörterbuch neu packen.</string>
+    <string name="error_seven_zip_memory">7z-Archiv benötigt zu viel Arbeitsspeicher (%d MB). Bitte am PC mit kleinerem Wörterbuch neu packen.</string>
+    <string name="error_analysis_memory">Zu wenig Arbeitsspeicher für die Analyse – das Archiv nutzt vermutlich eine sehr große 7z/LZMA2-Kompression. Bitte am PC mit kleinerem Wörterbuch (z. B. 32 MB) neu packen.</string>
+    <string name="error_archive_password">Archiv ist passwortgeschützt</string>
+    <string name="error_analysis_timeout">Zeitlimit überschritten – Archiv beschädigt oder extrem komprimiert?</string>
+    <string name="error_entry_missing">Eintrag nicht im Archiv gefunden: %s</string>
+    <string name="error_entries_missing">Im Archiv nicht gefundene Einträge: %d</string>
+    <string name="error_crc_mismatch">Prüfsumme stimmt nicht: %s</string>
+    <string name="error_rom_folder_unset">ROM-Ordner ist nicht eingerichtet</string>
+    <string name="error_rom_folder_missing">ROM-Ordner nicht gefunden: %s</string>
+    <string name="error_undo_archive_missing">Quellarchiv existiert nicht mehr – Rückgängig würde die einzige Kopie löschen</string>
+    <string name="error_undo_file_missing">Datei nicht mehr vorhanden: %s</string>
+    <string name="error_undo_origin_taken">Ursprungspfad ist bereits belegt: %s</string>
+    <string name="error_file_not_deleted">Datei nicht löschbar: %s</string>
+    <string name="error_backup_source_missing">Quellordner nicht gefunden: %s</string>
+    <string name="error_backup_nested">Sicherungsziel und ROM-Ordner dürfen nicht ineinander liegen</string>
+    <string name="error_backup_storage_full">Zu wenig freier Speicher am Ziel (benötigt %d MB)</string>
+    <string name="error_update_http">GitHub antwortete mit HTTP %d</string>
+    <string name="error_patch_files_missing">Datei nicht mehr vorhanden – bitte neu scannen</string>
+    <string name="error_patch_too_large">Datei ist zu groß zum Patchen (max. 128 MB)</string>
+    <string name="error_patch_no_target">Kein freier Dateiname für das gepatchte Spiel</string>
+    <string name="error_patch_format">Unbekanntes Patch-Format (kein IPS/UPS/BPS)</string>
+    <string name="error_patch_damaged">Patch ist beschädigt oder unvollständig</string>
+    <string name="error_patch_limit">Der Patch würde eine zu große Datei erzeugen</string>
+    <string name="error_patch_wrong_rom">ROM passt nicht zum Patch (andere Version oder falscher Dump?)</string>
+    <string name="error_patch_result">Ergebnis-Prüfsumme falsch – Patch passt nicht zu dieser ROM</string>
+    <string name="log_playlist_created">Playlist angelegt: %1$s (%2$d Discs)</string>
+    <string name="log_cancelled">Abgebrochen: %s</string>
+    <string name="log_archive_trashed">Quellarchiv in Papierkorb verschoben: %s</string>
+    <string name="log_archive_deleted">Quellarchiv gelöscht: %s</string>
+    <string name="log_archive_not_deleted">Quellarchiv konnte nicht gelöscht werden: %s</string>
+    <string name="log_dat_verified">✓ verifizierter Dump</string>
+    <string name="log_dat_unknown">⚠ nicht im DAT</string>
+    <string name="log_dat_partly">✓ %1$d/%2$d verifiziert</string>
+    <string name="log_renamed">umbenannt: %s</string>
+    <string name="log_patch_applied">Patch angewendet: %1$s + %2$s → %3$s</string>
+    <string name="log_undo_done">Rückgängig gemacht: %s</string>
+    <string name="log_undo_failed">Rückgängig fehlgeschlagen: %s</string>
+    <string name="log_backup_action">ROM-Sicherung</string>
+    <string name="log_restore_action">Wiederherstellung</string>
+    <string name="log_backup_failed">%1$s fehlgeschlagen: %2$s</string>
+    <string name="log_backup_cancelled">%1$s abgebrochen: %2$d kopiert, %3$d übersprungen</string>
+    <string name="log_backup_partly">%1$s: %2$d kopiert, %3$d übersprungen, %4$d fehlgeschlagen</string>
+    <string name="log_backup_done">%1$s abgeschlossen: %2$d kopiert, %3$d bereits vorhanden</string>
+    <plurals name="log_sorted">
+        <item quantity="one">%1$s → %2$s (1 Datei)</item>
+        <item quantity="other">%1$s → %2$s (%3$d Dateien)</item>
+    </plurals>
+    <plurals name="log_bios_sorted">
+        <item quantity="one">1 BIOS-Datei einsortiert → %2$s</item>
+        <item quantity="other">%1$d BIOS-Dateien einsortiert → %2$s</item>
+    </plurals>
+    <plurals name="log_bios_failed">
+        <item quantity="one">1 BIOS-Datei konnte nicht einsortiert werden</item>
+        <item quantity="other">%d BIOS-Dateien konnten nicht einsortiert werden</item>
     </plurals>
 </resources>

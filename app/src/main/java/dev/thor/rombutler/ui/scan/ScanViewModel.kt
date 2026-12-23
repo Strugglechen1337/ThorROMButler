@@ -3,16 +3,21 @@ package dev.thor.rombutler.ui.scan
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
+import dev.thor.rombutler.R
+import dev.thor.rombutler.data.archive.AnalysisCache
+import dev.thor.rombutler.data.files.IncomingFilesSignal
 import dev.thor.rombutler.data.patch.PatchPair
 import dev.thor.rombutler.data.patch.PatchScanner
 import dev.thor.rombutler.data.update.UpdateAvailability
 import dev.thor.rombutler.domain.model.ArchiveAnalysis
 import dev.thor.rombutler.domain.model.ArchiveType
+import dev.thor.rombutler.domain.model.Confidence
 import dev.thor.rombutler.domain.model.DetectedRom
 import dev.thor.rombutler.domain.model.RomArchive
 import dev.thor.rombutler.domain.repository.ArchiveAnalyzer
 import dev.thor.rombutler.domain.repository.ArchiveRepository
 import dev.thor.rombutler.domain.repository.LooseRomRepository
+import dev.thor.rombutler.domain.text.UserTexts
 import dev.thor.rombutler.ui.review.ReviewSession
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
@@ -25,6 +30,7 @@ import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import javax.inject.Inject
@@ -70,9 +76,29 @@ sealed interface ScanUiState {
         val biosFolderSet: Boolean = false,
         /** True while BIOS files are being moved. */
         val movingBios: Boolean = false,
+        /** True while the folders are walked again behind the visible list. */
+        val refreshing: Boolean = false,
     ) : ScanUiState {
         /** All analyses finished? */
         val analysisComplete: Boolean get() = items.all { it.analysis != null }
+
+        /** Review may start: the list is current and completely analyzed. */
+        val readyForReview: Boolean get() = analysisComplete && !refreshing
+
+        /** Games the review assigns without asking. */
+        val certainCount: Int
+            get() = reviewableRoms().count { it.detection.confidence == Confidence.CERTAIN }
+
+        /** Entries of the review that need a decision, including whole archives. */
+        val openCount: Int
+            get() = reviewableRoms().count { it.detection.confidence != Confidence.CERTAIN } +
+                items.count { item ->
+                    val success = item.analysis as? ArchiveAnalysis.Success
+                    success != null && success.roms.isEmpty() && success.fallbackMembers.isNotEmpty()
+                }
+
+        private fun reviewableRoms(): List<DetectedRom> =
+            items.flatMap { (it.analysis as? ArchiveAnalysis.Success)?.roms.orEmpty() } + looseRoms
 
         /** Number of archives whose analysis already finished. */
         val analyzedCount: Int get() = items.count { it.analysis != null }
@@ -107,6 +133,9 @@ class ScanViewModel @Inject constructor(
     private val patchScanner: PatchScanner,
     private val biosSorter: dev.thor.rombutler.data.files.BiosSorter,
     private val reviewSession: ReviewSession,
+    private val analysisCache: AnalysisCache,
+    private val texts: UserTexts,
+    incomingFiles: IncomingFilesSignal,
     updateAvailability: UpdateAvailability,
 ) : ViewModel() {
 
@@ -119,7 +148,11 @@ class ScanViewModel @Inject constructor(
     private var scanJob: Job? = null
 
     init {
-        rescan()
+        startScan()
+        // Shared files are copied in the background and may finish late
+        viewModelScope.launch {
+            incomingFiles.arrivals.drop(1).collect { startScan(keepList = true) }
+        }
     }
 
     /**
@@ -146,11 +179,24 @@ class ScanViewModel @Inject constructor(
      * moved archives disappear from the list.
      */
     fun rescanIfIdle() {
-        if (_uiState.value != ScanUiState.Scanning) rescan()
+        val state = _uiState.value
+        val walking = state == ScanUiState.Scanning || (state as? ScanUiState.Found)?.refreshing == true
+        if (!walking) startScan(keepList = true)
     }
 
-    /** Scans the download folder, then analyzes each archive sequentially. */
+    /** Refresh requested by the user: reads every archive again. */
     fun rescan() {
+        analysisCache.clear()
+        startScan()
+    }
+
+    /**
+     * Scans the download folder, then analyzes new and changed archives.
+     *
+     * @param keepList leaves the current list on screen until the folders
+     *   have been walked, instead of flashing the scanning animation.
+     */
+    private fun startScan(keepList: Boolean = false) {
         scanJob?.cancel()
         // Permission can be revoked in the system settings at any time —
         // without it the scan would just look empty, which is misleading.
@@ -158,7 +204,13 @@ class ScanViewModel @Inject constructor(
             _uiState.value = ScanUiState.PermissionMissing
             return
         }
-        _uiState.value = ScanUiState.Scanning
+        _uiState.update { state ->
+            if (keepList && state is ScanUiState.Found) {
+                state.copy(refreshing = true)
+            } else {
+                ScanUiState.Scanning
+            }
+        }
         scanJob = viewModelScope.launch {
             // The four folder walks are independent and I/O bound — running
             // them concurrently cuts the wait on big libraries noticeably.
@@ -175,23 +227,34 @@ class ScanViewModel @Inject constructor(
             } catch (cancellation: kotlinx.coroutines.CancellationException) {
                 throw cancellation
             } catch (error: Exception) {
-                _uiState.value = ScanUiState.Failed(error.message ?: error.javaClass.simpleName)
+                _uiState.value = ScanUiState.Failed(texts.describe(error))
                 return@launch
             }
             val (archives, looseRoms, patches, biosScan) = results
+            analysisCache.retain(archives)
             if (archives.isEmpty() && looseRoms.isEmpty() && patches.isEmpty() &&
                 biosScan.files.isEmpty()
             ) {
                 _uiState.value = ScanUiState.Empty
                 return@launch
             }
-            _uiState.value = ScanUiState.Found(
-                items = archives.map { ArchiveListItem(it) },
-                looseRoms = looseRoms,
-                patches = patches,
-                biosFiles = biosScan.files,
-                biosFolderSet = biosScan.folderSet,
-            )
+            val items = archives.map { ArchiveListItem(it, analysisCache.find(it)) }
+            _uiState.update { state ->
+                // Actions started from the visible list keep running
+                val visible = (state as? ScanUiState.Found)?.takeIf { keepList }
+                ScanUiState.Found(
+                    items = items,
+                    looseRoms = looseRoms,
+                    patches = patches,
+                    applyingPatch = visible?.applyingPatch,
+                    patchError = visible?.patchError,
+                    biosFiles = biosScan.files,
+                    biosFolderSet = biosScan.folderSet,
+                    movingBios = visible?.movingBios ?: false,
+                )
+            }
+            val open = items.filter { it.analysis == null }.map { it.archive }
+            if (open.isEmpty()) return@launch
 
             // Two analyses in parallel: disk-bound, but one slow/broken
             // archive must not stall all the others. Each card fills in
@@ -226,14 +289,16 @@ class ScanViewModel @Inject constructor(
                         flush()
                     }
                 }
-                val workers = archives.map { archive ->
+                val workers = open.map { archive ->
                     launch {
                         semaphore.withPermit {
+                            val systems = analysisCache.currentSystems()
                             val analysis = if (archive.type == ArchiveType.SEVEN_ZIP) {
                                 sevenZipSemaphore.withPermit { analyzeWithTimeout(archive) }
                             } else {
                                 analyzeWithTimeout(archive)
                             }
+                            analysisCache.put(analysis, basedOn = systems)
                             synchronized(pending) { pending[archive.path] = analysis }
                         }
                     }
@@ -257,13 +322,13 @@ class ScanViewModel @Inject constructor(
 
         viewModelScope.launch {
             runCatching { patchScanner.apply(pair) }
-                .onSuccess { rescan() }
+                .onSuccess { startScan() }
                 .onFailure { error ->
                     _uiState.update { current ->
                         if (current !is ScanUiState.Found) return@update current
                         current.copy(
                             applyingPatch = null,
-                            patchError = error.message ?: "Patch fehlgeschlagen",
+                            patchError = texts.describe(error),
                         )
                     }
                 }
@@ -281,7 +346,7 @@ class ScanViewModel @Inject constructor(
 
         viewModelScope.launch {
             runCatching { biosSorter.moveAll(state.biosFiles) }
-            rescan()
+            startScan()
         }
     }
 
@@ -302,7 +367,7 @@ class ScanViewModel @Inject constructor(
                     deferred.cancel()
                     ArchiveAnalysis.Failed(
                         archive,
-                        "Zeitlimit überschritten – Archiv beschädigt oder extrem komprimiert?",
+                        texts.get(R.string.error_analysis_timeout),
                     )
                 }
         } catch (cancellation: kotlinx.coroutines.CancellationException) {
@@ -315,7 +380,7 @@ class ScanViewModel @Inject constructor(
             deferred.cancel()
             ArchiveAnalysis.Failed(
                 archive,
-                error.message ?: "Analyse fehlgeschlagen",
+                texts.describe(error),
             )
         }
     }

@@ -2,6 +2,7 @@ package dev.thor.rombutler.data.patch
 
 import com.google.common.truth.Truth.assertThat
 import org.junit.Assert.assertThrows
+import dev.thor.rombutler.TestTexts
 import org.junit.Test
 import java.util.zip.CRC32
 
@@ -79,7 +80,7 @@ class RomPatcherTest {
         val error = assertThrows(PatchException::class.java) {
             RomPatcher.apply(patch, byteArrayOf(9, 9, 9, 9))
         }
-        assertThat(error.message).contains("passt nicht")
+        assertThat(TestTexts.German.describe(error)).contains("passt nicht")
     }
 
     @Test
@@ -131,7 +132,7 @@ class RomPatcherTest {
         val error = assertThrows(PatchException::class.java) {
             RomPatcher.apply(patch, "AACDEFGH".toByteArray())
         }
-        assertThat(error.message).contains("passt nicht")
+        assertThat(TestTexts.German.describe(error)).contains("passt nicht")
     }
 
     @Test

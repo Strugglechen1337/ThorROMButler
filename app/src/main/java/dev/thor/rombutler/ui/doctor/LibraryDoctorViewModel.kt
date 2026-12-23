@@ -17,6 +17,7 @@ import dev.thor.rombutler.domain.repository.LibraryReferenceIssue
 import dev.thor.rombutler.domain.repository.LibraryReport
 import dev.thor.rombutler.domain.repository.LibraryRepository
 import dev.thor.rombutler.domain.repository.SettingsRepository
+import dev.thor.rombutler.domain.text.UserTexts
 import dev.thor.rombutler.ui.review.ReviewSession
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Job
@@ -51,6 +52,7 @@ class LibraryDoctorViewModel @Inject constructor(
     private val reviewSession: ReviewSession,
     private val backupManager: BackupManager,
     private val duplicateCleaner: DuplicateCleaner,
+    private val texts: UserTexts,
     @param:IoDispatcher private val ioDispatcher: CoroutineDispatcher,
 ) : ViewModel() {
 
@@ -88,7 +90,7 @@ class LibraryDoctorViewModel @Inject constructor(
             _state.value = runCatching { libraryRepository.check() }
                 .fold(
                     onSuccess = { DoctorState.Done(it) },
-                    onFailure = { DoctorState.Failed(it.message ?: "?") },
+                    onFailure = { DoctorState.Failed(texts.describe(it)) },
                 )
         }
     }
@@ -101,7 +103,7 @@ class LibraryDoctorViewModel @Inject constructor(
             _duplicateState.value = runCatching { libraryRepository.findExactDuplicates() }
                 .fold(
                     onSuccess = { DoctorDuplicateState.Done(it) },
-                    onFailure = { DoctorDuplicateState.Failed(it.message ?: "?") },
+                    onFailure = { DoctorDuplicateState.Failed(texts.describe(it)) },
                 )
         }
     }

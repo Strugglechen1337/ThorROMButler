@@ -23,6 +23,7 @@ import dev.thor.rombutler.domain.model.SystemPackError
 import dev.thor.rombutler.domain.repository.ExactDuplicateReport
 import dev.thor.rombutler.domain.repository.LibraryReport
 import dev.thor.rombutler.domain.repository.LibraryRepository
+import dev.thor.rombutler.domain.text.UserTexts
 import dev.thor.rombutler.ui.review.ReviewSession
 import dev.thor.rombutler.watcher.WatcherScheduler
 import dev.thor.rombutler.domain.model.AppSettings
@@ -103,6 +104,7 @@ class SettingsViewModel @Inject constructor(
     private val backupManager: dev.thor.rombutler.backup.BackupManager,
     private val biosSorter: dev.thor.rombutler.data.files.BiosSorter,
     private val diagnosticReportBuilder: DiagnosticReportBuilder,
+    private val texts: UserTexts,
     val registry: SystemRegistry,
 ) : ViewModel() {
 
@@ -301,7 +303,7 @@ class SettingsViewModel @Inject constructor(
         viewModelScope.launch {
             val result = runCatching {
                 val s = settings.value
-                val dir = s.downloadPath ?: error("Kein Download-Ordner")
+                val dir = s.downloadPath ?: error("No download folder")
                 java.io.File(dir, BACKUP_FILE_NAME).writeText(SettingsBackupCodec.encode(s))
             }
             onResult(result.isSuccess)
@@ -312,11 +314,11 @@ class SettingsViewModel @Inject constructor(
     fun importSettings(onResult: (Boolean) -> Unit) {
         viewModelScope.launch {
             val result = runCatching {
-                val dir = settings.value.downloadPath ?: error("Kein Download-Ordner")
+                val dir = settings.value.downloadPath ?: error("No download folder")
                 val file = java.io.File(dir, BACKUP_FILE_NAME)
-                check(file.isFile) { "Backup-Datei fehlt" }
+                check(file.isFile) { "Settings backup is missing" }
                 check(file.length() <= SettingsBackupCodec.MAX_BACKUP_BYTES) {
-                    "Backup-Datei ist zu groß"
+                    "Settings backup is too large"
                 }
                 val imported = SettingsBackupCodec.decode(
                     json = file.readText(),
@@ -354,7 +356,7 @@ class SettingsViewModel @Inject constructor(
             _libraryState.value = runCatching { libraryRepository.check() }
                 .fold(
                     onSuccess = { LibraryCheckState.Done(it) },
-                    onFailure = { LibraryCheckState.Failed(it.message ?: "?") },
+                    onFailure = { LibraryCheckState.Failed(texts.describe(it)) },
                 )
         }
     }
@@ -366,7 +368,7 @@ class SettingsViewModel @Inject constructor(
             _exactDuplicateState.value = runCatching { libraryRepository.findExactDuplicates() }
                 .fold(
                     onSuccess = { ExactDuplicateState.Done(it) },
-                    onFailure = { ExactDuplicateState.Failed(it.message ?: "?") },
+                    onFailure = { ExactDuplicateState.Failed(texts.describe(it)) },
                 )
         }
     }
@@ -382,7 +384,7 @@ class SettingsViewModel @Inject constructor(
     ) {
         viewModelScope.launch {
             val result = runCatching {
-                val dir = settings.value.downloadPath ?: error("Kein Download-Ordner")
+                val dir = settings.value.downloadPath ?: error("No download folder")
                 val sb = StringBuilder()
                 sb.appendLine("# Thor ROM Butler – Sammlung / Collection")
                 sb.appendLine()
@@ -636,7 +638,7 @@ class SettingsViewModel @Inject constructor(
                 .onSuccess { _updateState.value = UpdateCheckState.Done(it) }
                 .onFailure {
                     _updateState.value =
-                        UpdateCheckState.Failed(it.message ?: "?")
+                        UpdateCheckState.Failed(texts.describe(it))
                 }
         }
     }

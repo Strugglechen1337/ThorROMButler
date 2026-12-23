@@ -1,9 +1,12 @@
 package dev.thor.rombutler.data.patch
 
+import androidx.annotation.StringRes
+import dev.thor.rombutler.R
+import dev.thor.rombutler.domain.text.UserFacingException
 import java.util.zip.CRC32
 
-/** Patch could not be applied; [message] is user-facing (German). */
-class PatchException(message: String) : Exception(message)
+/** Patch could not be applied; the user sees the text of [textId]. */
+class PatchException(@StringRes textId: Int) : UserFacingException(textId)
 
 /** Supported patch container formats, detected via magic bytes. */
 enum class PatchFormat(val extension: String) {
@@ -39,7 +42,7 @@ object RomPatcher {
     /** Applies [patch] to [source] and returns the patched ROM. */
     fun apply(patch: ByteArray, source: ByteArray): ByteArray {
         val format = formatOf(patch)
-            ?: throw PatchException("Unbekanntes Patch-Format (kein IPS/UPS/BPS-Header)")
+            ?: throw PatchException(R.string.error_patch_format)
         return when (format) {
             PatchFormat.IPS -> applyIps(patch, source)
             PatchFormat.UPS -> applyUps(patch, source)
@@ -54,7 +57,7 @@ object RomPatcher {
         var length = source.size
         var pos = 5
         while (true) {
-            if (pos + 3 > patch.size) throw PatchException("IPS-Patch ist abgeschnitten")
+            if (pos + 3 > patch.size) throw PatchException(R.string.error_patch_damaged)
             // "EOF" marker (0x45 0x4F 0x46) ends the record list
             if (patch[pos] == EOF_E && patch[pos + 1] == EOF_O && patch[pos + 2] == EOF_F) {
                 pos += 3
@@ -62,25 +65,25 @@ object RomPatcher {
             }
             val offset = readUInt24(patch, pos)
             pos += 3
-            if (pos + 2 > patch.size) throw PatchException("IPS-Patch ist abgeschnitten")
+            if (pos + 2 > patch.size) throw PatchException(R.string.error_patch_damaged)
             val size = readUInt16(patch, pos)
             pos += 2
 
             val writeLength = if (size > 0) size else 0
             val (runLength, runValue) = if (size == 0) {
                 // RLE record: 2-byte repeat count + 1-byte fill value
-                if (pos + 3 > patch.size) throw PatchException("IPS-Patch ist abgeschnitten")
+                if (pos + 3 > patch.size) throw PatchException(R.string.error_patch_damaged)
                 val count = readUInt16(patch, pos)
                 val value = patch[pos + 2]
                 pos += 3
                 count to value
             } else {
-                if (pos + size > patch.size) throw PatchException("IPS-Patch ist abgeschnitten")
+                if (pos + size > patch.size) throw PatchException(R.string.error_patch_damaged)
                 0 to 0.toByte()
             }
 
             val end = offset + if (size > 0) writeLength else runLength
-            if (end > MAX_INPUT_BYTES) throw PatchException("IPS-Patch schreibt außerhalb des Limits")
+            if (end > MAX_INPUT_BYTES) throw PatchException(R.string.error_patch_limit)
             if (end > output.size) output = output.copyOf(end)
             if (end > length) length = end
 
@@ -102,19 +105,19 @@ object RomPatcher {
     // ---------------------------------------------------------------- UPS
 
     private fun applyUps(patch: ByteArray, source: ByteArray): ByteArray {
-        if (patch.size < 4 + 12) throw PatchException("UPS-Patch ist abgeschnitten")
+        if (patch.size < 4 + 12) throw PatchException(R.string.error_patch_damaged)
         val storedSourceCrc = readLeUInt32(patch, patch.size - 12)
         val storedTargetCrc = readLeUInt32(patch, patch.size - 8)
         val storedPatchCrc = readLeUInt32(patch, patch.size - 4)
         if (crc32(patch, 0, patch.size - 4) != storedPatchCrc) {
-            throw PatchException("UPS-Patch ist beschädigt (Prüfsummen-Fehler)")
+            throw PatchException(R.string.error_patch_damaged)
         }
 
         val reader = NumberReader(patch, 4)
         val sourceSize = reader.next()
         val targetSize = reader.next()
         if (sourceSize > MAX_INPUT_BYTES || targetSize > MAX_INPUT_BYTES) {
-            throw PatchException("UPS-Patch überschreitet das Größenlimit")
+            throw PatchException(R.string.error_patch_limit)
         }
 
         // UPS is symmetric: the same patch also reverts. Accept the ROM in
@@ -124,7 +127,7 @@ object RomPatcher {
             storedSourceCrc -> targetSize.toInt() to storedTargetCrc
             storedTargetCrc -> sourceSize.toInt() to storedSourceCrc
             else -> throw PatchException(
-                "ROM passt nicht zum Patch (andere Version oder falscher Dump?)",
+                R.string.error_patch_wrong_rom,
             )
         }
 
@@ -148,7 +151,7 @@ object RomPatcher {
         }
 
         if (crc32(output, 0, output.size) != expectedOutputCrc) {
-            throw PatchException("Ergebnis-Prüfsumme falsch – Patch passt nicht zu dieser ROM")
+            throw PatchException(R.string.error_patch_result)
         }
         return output
     }
@@ -156,25 +159,25 @@ object RomPatcher {
     // ---------------------------------------------------------------- BPS
 
     private fun applyBps(patch: ByteArray, source: ByteArray): ByteArray {
-        if (patch.size < 4 + 12) throw PatchException("BPS-Patch ist abgeschnitten")
+        if (patch.size < 4 + 12) throw PatchException(R.string.error_patch_damaged)
         val storedSourceCrc = readLeUInt32(patch, patch.size - 12)
         val storedTargetCrc = readLeUInt32(patch, patch.size - 8)
         val storedPatchCrc = readLeUInt32(patch, patch.size - 4)
         if (crc32(patch, 0, patch.size - 4) != storedPatchCrc) {
-            throw PatchException("BPS-Patch ist beschädigt (Prüfsummen-Fehler)")
+            throw PatchException(R.string.error_patch_damaged)
         }
         if (crc32(source, 0, source.size) != storedSourceCrc) {
-            throw PatchException("ROM passt nicht zum Patch (andere Version oder falscher Dump?)")
+            throw PatchException(R.string.error_patch_wrong_rom)
         }
 
         val reader = NumberReader(patch, 4)
         val sourceSize = reader.next()
         val targetSize = reader.next()
         if (targetSize > MAX_INPUT_BYTES || sourceSize > MAX_INPUT_BYTES) {
-            throw PatchException("BPS-Patch überschreitet das Größenlimit")
+            throw PatchException(R.string.error_patch_limit)
         }
         if (sourceSize.toInt() != source.size) {
-            throw PatchException("ROM-Größe passt nicht zum Patch")
+            throw PatchException(R.string.error_patch_wrong_rom)
         }
         val metadataSize = reader.next().toIntOrThrow()
         reader.position += metadataSize
@@ -190,12 +193,12 @@ object RomPatcher {
             val command = (data and 3L).toInt()
             val length = ((data shr 2) + 1).toIntOrThrow()
             if (outputOffset + length > target.size) {
-                throw PatchException("BPS-Patch schreibt außerhalb der Zieldatei")
+                throw PatchException(R.string.error_patch_damaged)
             }
             when (command) {
                 0 -> { // SourceRead
                     if (outputOffset + length > source.size) {
-                        throw PatchException("BPS-Patch liest außerhalb der Quelldatei")
+                        throw PatchException(R.string.error_patch_damaged)
                     }
                     System.arraycopy(source, outputOffset, target, outputOffset, length)
                     outputOffset += length
@@ -203,7 +206,7 @@ object RomPatcher {
 
                 1 -> { // TargetRead
                     if (reader.position + length > end) {
-                        throw PatchException("BPS-Patch ist abgeschnitten")
+                        throw PatchException(R.string.error_patch_damaged)
                     }
                     System.arraycopy(patch, reader.position, target, outputOffset, length)
                     reader.position += length
@@ -213,7 +216,7 @@ object RomPatcher {
                 2 -> { // SourceCopy
                     sourceRelativeOffset += reader.nextSignedOffset()
                     if (sourceRelativeOffset < 0 || sourceRelativeOffset + length > source.size) {
-                        throw PatchException("BPS-Patch liest außerhalb der Quelldatei")
+                        throw PatchException(R.string.error_patch_damaged)
                     }
                     System.arraycopy(source, sourceRelativeOffset, target, outputOffset, length)
                     sourceRelativeOffset += length
@@ -223,7 +226,7 @@ object RomPatcher {
                 else -> { // TargetCopy — byte-by-byte on purpose: ranges overlap
                     targetRelativeOffset += reader.nextSignedOffset()
                     if (targetRelativeOffset < 0 || targetRelativeOffset >= target.size) {
-                        throw PatchException("BPS-Patch liest außerhalb der Zieldatei")
+                        throw PatchException(R.string.error_patch_damaged)
                     }
                     repeat(length) {
                         target[outputOffset++] = target[targetRelativeOffset++]
@@ -233,7 +236,7 @@ object RomPatcher {
         }
 
         if (crc32(target, 0, target.size) != storedTargetCrc) {
-            throw PatchException("Ergebnis-Prüfsumme falsch – Patch passt nicht zu dieser ROM")
+            throw PatchException(R.string.error_patch_result)
         }
         return target
     }
@@ -246,14 +249,14 @@ object RomPatcher {
             var data = 0L
             var shift = 1L
             while (true) {
-                if (position >= bytes.size) throw PatchException("Patch ist abgeschnitten")
+                if (position >= bytes.size) throw PatchException(R.string.error_patch_damaged)
                 val x = bytes[position].toInt() and 0xff
                 position++
                 data += (x and 0x7f).toLong() * shift
                 if (x and 0x80 != 0) return data
                 shift = shift shl 7
                 data += shift
-                if (data > MAX_INPUT_BYTES * 2) throw PatchException("Ungültige Zahl im Patch")
+                if (data > MAX_INPUT_BYTES * 2) throw PatchException(R.string.error_patch_damaged)
             }
         }
 
@@ -266,7 +269,7 @@ object RomPatcher {
     }
 
     private fun Long.toIntOrThrow(): Int {
-        if (this < 0 || this > Int.MAX_VALUE) throw PatchException("Ungültige Zahl im Patch")
+        if (this < 0 || this > Int.MAX_VALUE) throw PatchException(R.string.error_patch_damaged)
         return toInt()
     }
 

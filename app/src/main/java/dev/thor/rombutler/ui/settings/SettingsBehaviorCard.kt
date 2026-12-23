@@ -28,15 +28,12 @@ import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.SystemUpdate
 import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material.icons.outlined.Info
-import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
@@ -64,7 +61,10 @@ import dev.thor.rombutler.domain.detection.SystemPackCodec
 import dev.thor.rombutler.domain.model.SystemPackError
 import dev.thor.rombutler.receive.LocalNetworkPermission
 import dev.thor.rombutler.receive.ReceivePermissionActivity
+import dev.thor.rombutler.ui.components.Button
 import dev.thor.rombutler.ui.components.FolderPickerDialog
+import dev.thor.rombutler.ui.components.IconButton
+import dev.thor.rombutler.ui.components.OutlinedButton
 
 /** Settings card: Behavior. */
 @Composable

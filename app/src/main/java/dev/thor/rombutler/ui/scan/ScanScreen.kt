@@ -33,7 +33,6 @@ import androidx.compose.material.icons.filled.Warning
 import androidx.compose.foundation.layout.height
 import androidx.compose.material3.Badge
 import androidx.compose.material3.BadgedBox
-import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Surface
@@ -41,7 +40,6 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
@@ -49,10 +47,12 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -66,10 +66,15 @@ import dev.thor.rombutler.domain.model.ArchiveAnalysis
 import dev.thor.rombutler.domain.model.Confidence
 import dev.thor.rombutler.domain.model.ArchiveType
 import dev.thor.rombutler.domain.model.DetectedRom
+import dev.thor.rombutler.ui.components.Button
 import dev.thor.rombutler.ui.components.ConfidenceChip
+import dev.thor.rombutler.ui.components.IconButton
 import dev.thor.rombutler.ui.components.formatDate
 import dev.thor.rombutler.ui.components.formatFileSize
 import dev.thor.rombutler.ui.components.goldGlow
+import dev.thor.rombutler.ui.components.focusList
+import dev.thor.rombutler.ui.components.listAbove
+import dev.thor.rombutler.ui.components.listBelow
 import dev.thor.rombutler.ui.components.neonGlow
 import dev.thor.rombutler.ui.components.thorFocusable
 
@@ -93,26 +98,34 @@ fun ScanScreen(
         viewModel.rescanIfIdle()
     }
 
+    val listFocus = remember { FocusRequester() }
+    val barTarget = listFocus.takeIf { state is ScanUiState.Found }
+
     Scaffold(
         modifier = Modifier.fillMaxSize(),
         bottomBar = {
             val found = state as? ScanUiState.Found
             if (found != null && found.hasReviewableRoms) {
-                Surface(color = MaterialTheme.colorScheme.surfaceContainerHigh) {
+                Surface(
+                    modifier = Modifier.listAbove(barTarget),
+                    color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                ) {
                     Button(
                         onClick = { if (viewModel.prepareReview()) onOpenReview() },
-                        enabled = found.analysisComplete,
+                        enabled = found.readyForReview,
                         modifier = Modifier
                             .fillMaxWidth()
                             // Keep the button clear of the gesture handle (edge-to-edge)
                             .navigationBarsPadding()
                             .padding(horizontal = 24.dp, vertical = 12.dp)
                             .height(48.dp)
-                            .then(if (found.analysisComplete) Modifier.goldGlow() else Modifier),
+                            .then(if (found.readyForReview) Modifier.goldGlow() else Modifier),
                     ) {
                         Text(
                             text = if (found.analysisComplete) {
-                                stringResource(R.string.scan_to_review)
+                                stringResource(
+                                    if (found.refreshing) R.string.scan_in_progress else R.string.scan_to_review,
+                                )
                             } else {
                                 stringResource(
                                     R.string.scan_analyzing_progress,
@@ -128,6 +141,7 @@ fun ScanScreen(
         },
         topBar = {
             TopAppBar(
+                modifier = Modifier.listBelow(barTarget),
                 title = {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Icon(
@@ -211,6 +225,8 @@ fun ScanScreen(
                 is ScanUiState.Found -> ArchiveList(
                     items = s.items,
                     looseRoms = s.looseRoms,
+                    certainCount = s.certainCount,
+                    openCount = s.openCount,
                     patches = s.patches,
                     applyingPatch = s.applyingPatch,
                     patchError = s.patchError,
@@ -220,6 +236,7 @@ fun ScanScreen(
                     movingBios = s.movingBios,
                     onMoveBios = viewModel::moveBiosFiles,
                     contentPadding = innerPadding,
+                    modifier = Modifier.focusList(listFocus),
                 )
             }
         }
@@ -399,6 +416,8 @@ private fun EmptyState(modifier: Modifier = Modifier) {
 private fun ArchiveList(
     items: List<ArchiveListItem>,
     looseRoms: List<DetectedRom>,
+    certainCount: Int,
+    openCount: Int,
     patches: List<dev.thor.rombutler.data.patch.PatchPair>,
     applyingPatch: String?,
     patchError: String?,
@@ -408,11 +427,12 @@ private fun ArchiveList(
     movingBios: Boolean,
     onMoveBios: () -> Unit,
     contentPadding: PaddingValues,
+    modifier: Modifier = Modifier,
 ) {
     // Adaptive grid: two+ columns on wide/landscape screens (AYN Thor!)
     LazyVerticalGrid(
         columns = GridCells.Adaptive(minSize = 340.dp),
-        modifier = Modifier.fillMaxSize(),
+        modifier = modifier.fillMaxSize(),
         contentPadding = PaddingValues(
             start = 16.dp,
             end = 16.dp,
@@ -423,23 +443,20 @@ private fun ArchiveList(
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         item(span = { GridItemSpan(maxLineSpan) }) {
-            val detected = items.mapNotNull { it.analysis as? ArchiveAnalysis.Success }
-                .flatMap { it.roms } + looseRoms
-            val certain = detected.count { it.detection.confidence == Confidence.CERTAIN }
             val analysisDone = items.none { it.analysis == null }
             Column(modifier = Modifier.padding(bottom = 4.dp)) {
                 Text(
-                    text = stringResource(R.string.scan_found_count, items.size + looseRoms.size),
+                    text = stringResource(R.string.scan_found_count, items.size, looseRoms.size),
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
-                if (analysisDone && detected.isNotEmpty()) {
+                if (analysisDone && certainCount + openCount > 0) {
                     // At-a-glance triage: what is safe vs. what needs a decision
                     Text(
                         text = stringResource(
                             R.string.scan_found_summary,
-                            certain,
-                            detected.size - certain,
+                            certainCount,
+                            openCount,
                         ),
                         style = MaterialTheme.typography.titleSmall,
                         color = MaterialTheme.colorScheme.primary,

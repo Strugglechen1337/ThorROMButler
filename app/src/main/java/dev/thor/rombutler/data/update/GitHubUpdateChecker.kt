@@ -1,6 +1,8 @@
 package dev.thor.rombutler.data.update
 
+import dev.thor.rombutler.R
 import dev.thor.rombutler.di.IoDispatcher
+import dev.thor.rombutler.domain.text.UserFacingException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
@@ -46,7 +48,7 @@ class GitHubUpdateChecker @Inject constructor(
             connection.setRequestProperty("Accept", "application/vnd.github+json")
             val body = try {
                 if (connection.responseCode != 200) {
-                    throw java.io.IOException("GitHub antwortete mit HTTP ${connection.responseCode}")
+                    throw UserFacingException(R.string.error_update_http, connection.responseCode)
                 }
                 connection.inputStream.bufferedReader().use { it.readText() }
             } finally {

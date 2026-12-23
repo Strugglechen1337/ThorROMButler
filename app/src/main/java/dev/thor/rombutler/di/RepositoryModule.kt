@@ -12,6 +12,7 @@ import dev.thor.rombutler.data.files.LooseRomScanner
 import dev.thor.rombutler.data.files.RomFolderManager
 import dev.thor.rombutler.data.log.FileLogRepository
 import dev.thor.rombutler.data.settings.SettingsDataStore
+import dev.thor.rombutler.data.text.AndroidUserTexts
 import dev.thor.rombutler.domain.repository.ArchiveAnalyzer
 import dev.thor.rombutler.domain.repository.ArchiveRepository
 import dev.thor.rombutler.domain.repository.LibraryRepository
@@ -20,6 +21,7 @@ import dev.thor.rombutler.domain.repository.LooseRomRepository
 import dev.thor.rombutler.domain.repository.RomExtractor
 import dev.thor.rombutler.domain.repository.RomFolderRepository
 import dev.thor.rombutler.domain.repository.SettingsRepository
+import dev.thor.rombutler.domain.text.UserTexts
 import javax.inject.Singleton
 
 /**
@@ -60,6 +62,10 @@ abstract class RepositoryModule {
     @Binds
     @Singleton
     abstract fun bindLibraryRepository(impl: LibraryChecker): LibraryRepository
+
+    @Binds
+    @Singleton
+    abstract fun bindUserTexts(impl: AndroidUserTexts): UserTexts
 
     @Binds
     @Singleton

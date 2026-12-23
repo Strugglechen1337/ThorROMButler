@@ -42,7 +42,11 @@ class MainActivity : ComponentActivity() {
             statusBarStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT),
             navigationBarStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT),
         )
-        handleShareIntent(intent)
+        // A recreated activity (rotation, process restart, recent apps) still
+        // carries the old share intent; its files have already been copied.
+        val fromHistory = intent.flags and
+            android.content.Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY != 0
+        if (savedInstanceState == null && !fromHistory) handleShareIntent(intent)
         setContent {
             val themeId by viewModel.themeId.collectAsStateWithLifecycle()
             ThorRomButlerTheme(themeId = themeId) {
@@ -83,7 +87,7 @@ class MainActivity : ComponentActivity() {
                             )
                         },
                         confirmButton = {
-                            androidx.compose.material3.TextButton(
+                            dev.thor.rombutler.ui.components.TextButton(
                                 onClick = viewModel::dismissWhatsNew,
                             ) {
                                 androidx.compose.material3.Text(getString(R.string.action_close))

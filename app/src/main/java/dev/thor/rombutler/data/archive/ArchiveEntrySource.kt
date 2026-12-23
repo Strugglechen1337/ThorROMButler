@@ -1,7 +1,9 @@
 package dev.thor.rombutler.data.archive
 
 import com.github.junrar.Archive
+import dev.thor.rombutler.R
 import dev.thor.rombutler.domain.model.ArchiveType
+import dev.thor.rombutler.domain.text.UserFacingException
 import org.apache.commons.compress.archivers.sevenz.SevenZFile
 import org.apache.commons.compress.archivers.zip.ZipFile
 import java.io.File
@@ -119,8 +121,9 @@ class ZipEntrySource @Inject constructor() : ArchiveEntrySource {
     override fun readEntryPrefixes(
         archiveFile: File,
         requests: Map<String, Int>,
-    ): Map<String, ByteArray> =
-        ZipFile.builder().setFile(archiveFile).get().use { zip ->
+    ): Map<String, ByteArray> {
+        if (requests.isEmpty()) return emptyMap()
+        return ZipFile.builder().setFile(archiveFile).get().use { zip ->
             buildMap {
                 for ((entryPath, maxBytes) in requests) {
                     val entry = zip.getEntry(entryPath) ?: continue
@@ -130,6 +133,7 @@ class ZipEntrySource @Inject constructor() : ArchiveEntrySource {
                 }
             }
         }
+    }
 
     override fun extractEntries(
         archiveFile: File,
@@ -139,7 +143,7 @@ class ZipEntrySource @Inject constructor() : ArchiveEntrySource {
         ZipFile.builder().setFile(archiveFile).get().use { zip ->
             for ((entryPath, targetFile) in targets) {
                 val entry = zip.getEntry(entryPath)
-                    ?: throw java.io.IOException("Eintrag nicht gefunden: $entryPath")
+                    ?: throw UserFacingException(R.string.error_entry_missing, entryPath)
                 // ZIP stores a CRC32 per entry — verify multi-GB writes
                 val crc = java.util.zip.CRC32()
                 zip.getInputStream(entry).use { input ->
@@ -154,7 +158,7 @@ class ZipEntrySource @Inject constructor() : ArchiveEntrySource {
                     }
                 }
                 if (entry.crc >= 0 && entry.crc != crc.value) {
-                    throw java.io.IOException("CRC-Prüfung fehlgeschlagen: ${targetFile.name}")
+                    throw UserFacingException(R.string.error_crc_mismatch, targetFile.name)
                 }
             }
         }
@@ -250,7 +254,7 @@ class SevenZEntrySource @Inject constructor() : ArchiveEntrySource {
             }
         }
         if (remaining > 0) {
-            throw java.io.IOException("$remaining Einträge nicht im Archiv gefunden")
+            throw UserFacingException(R.string.error_entries_missing, remaining)
         }
     }
 }
@@ -318,7 +322,7 @@ class RarEntrySource @Inject constructor() : ArchiveEntrySource {
             }
         }
         if (remaining > 0) {
-            throw java.io.IOException("$remaining Einträge nicht im Archiv gefunden")
+            throw UserFacingException(R.string.error_entries_missing, remaining)
         }
     }
 }
@@ -337,6 +341,6 @@ class ArchiveEntrySourceFactory @Inject constructor(
         ArchiveType.ZIP -> zip
         ArchiveType.SEVEN_ZIP -> sevenZ
         ArchiveType.RAR4 -> rar
-        ArchiveType.RAR5 -> throw IllegalArgumentException("RAR5 wird nicht unterstützt")
+        ArchiveType.RAR5 -> throw UserFacingException(R.string.scan_rar5_unsupported)
     }
 }

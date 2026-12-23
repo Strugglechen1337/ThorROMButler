@@ -117,11 +117,12 @@ class LibraryHealthInspectorTest {
             ),
         )
 
-        assertThat(
-            LibraryHealthInspector.backupHealth(romBase, backup.absolutePath, 1_000).state,
-        ).isEqualTo(LibraryBackupState.CURRENT)
-        assertThat(
-            LibraryHealthInspector.backupHealth(romBase, backup.absolutePath, 3_000).state,
-        ).isEqualTo(LibraryBackupState.OUTDATED)
+        File(romBase, "game.gba").writeBytes(byteArrayOf(1))
+        File(backup, "game.gba").writeBytes(byteArrayOf(1))
+        assertThat(LibraryHealthInspector.backupHealth(romBase, backup.absolutePath).state)
+            .isEqualTo(LibraryBackupState.CURRENT)
+        File(romBase, "game.gba").writeBytes(byteArrayOf(1, 2))
+        assertThat(LibraryHealthInspector.backupHealth(romBase, backup.absolutePath).state)
+            .isEqualTo(LibraryBackupState.OUTDATED)
     }
 }

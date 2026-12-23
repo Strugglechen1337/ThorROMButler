@@ -8,6 +8,9 @@ import dev.thor.rombutler.domain.model.ArchiveType
  */
 interface RomExtractor {
 
+    /** Announces a new run; per-run caches start fresh. */
+    fun startRun() = Unit
+
     /**
      * Extracts the entries at [entryPaths] from the archive into
      * [targetDir] (created when missing). On any failure, files already

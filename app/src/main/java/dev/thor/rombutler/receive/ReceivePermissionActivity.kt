@@ -34,15 +34,11 @@ import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.ErrorOutline
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Share
-import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -68,6 +64,10 @@ import dagger.hilt.android.AndroidEntryPoint
 import dev.thor.rombutler.R
 import dev.thor.rombutler.domain.model.AppSettings
 import dev.thor.rombutler.domain.repository.SettingsRepository
+import dev.thor.rombutler.ui.components.Button
+import dev.thor.rombutler.ui.components.FilledTonalButton
+import dev.thor.rombutler.ui.components.IconButton
+import dev.thor.rombutler.ui.components.OutlinedButton
 import dev.thor.rombutler.ui.components.formatFileSize
 import dev.thor.rombutler.ui.theme.ThorRomButlerTheme
 import kotlinx.coroutines.launch
