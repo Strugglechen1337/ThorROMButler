@@ -77,11 +77,11 @@ class ExtractionManagerTest {
     private class FakeLog : LogRepository {
         val appended = mutableListOf<LogEntry>()
         override val entries = MutableStateFlow<List<LogEntry>>(emptyList())
-        override suspend fun append(level: LogLevel, message: String, undo: UndoInfo?) {
-            appended += LogEntry(0L, level, message, undo)
+        override suspend fun append(level: LogLevel, message: String, undo: UndoInfo?, runId: Long?) {
+            appended += LogEntry(0L, level, message, undo, runId = runId)
         }
 
-        override suspend fun markUndone(entry: LogEntry) = Unit
+        override suspend fun markUndone(entries: List<LogEntry>) = Unit
         override suspend fun clear() = Unit
     }
 
@@ -227,5 +227,22 @@ class ExtractionManagerTest {
         assertThat(finished.processedIds).containsExactly("a")
         assertThat(log.appended.mapNotNull { it.undo }).hasSize(1)
         assertThat(extractor.deletedArchives).isEmpty()
+    }
+
+    @Test
+    fun `all entries of a run share one id`() = runTest {
+        val log = FakeLog()
+        val manager = ExtractionManager({}, FakeExtractor(), log, { DatIndex.EMPTY }, StandardTestDispatcher(testScheduler), TestTexts.German)
+
+        manager.start(
+            tasks = listOf(task("a", archive = "/dl/a.zip"), task("b")),
+            archiveCleanups = listOf(ArchiveCleanup("/dl/a.zip", "a.zip", setOf("a"))),
+            deleteArchives = true,
+        )
+        advanceUntilIdle()
+
+        assertThat(log.appended).hasSize(3)
+        assertThat(log.appended.map { it.runId }.distinct()).hasSize(1)
+        assertThat(log.appended.first().runId).isNotNull()
     }
 }

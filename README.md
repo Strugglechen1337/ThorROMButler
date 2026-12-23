@@ -100,7 +100,7 @@ läuft aber auf jedem Android-Smartphone ab Android 13.
   freiwillig über die Einstellungen teilen - ohne ROM-Namen oder Sitzungscode
 - 🔄 **Update-Check & In-App-Download** direkt aus den Einstellungen
 - 📜 **Aktions-Log mit Rückgängig**: jede Bewegung wird protokolliert und
-  lässt sich direkt aus dem Log zurücknehmen
+  lässt sich direkt aus dem Log zurücknehmen, einzeln oder als ganzer Durchlauf
 - 🧩 **Anpassbare Systemordner**: Ordnernamen pro System überschreibbar
   (z. B. `roms/ps1` statt `roms/psx`) — oder per **Frontend-Profil** alle
   Ordner in einem Schritt auf Batocera/Knulli oder Onion OS (Miyoo) stellen
@@ -299,7 +299,7 @@ newer.
   LAN status from Settings - without ROM names or the protected session code
 - 🔄 **Update check & in-app download** directly from Settings
 - 📜 **Action log with undo**: every move is recorded and can be reverted
-  right from the log
+  right from the log, one by one or as a whole sorting run
 - 🧩 **Customizable system folders**: override folder names per system
   (e.g. `roms/ps1` instead of `roms/psx`) — or use a **frontend profile**
   to switch all folders to Batocera/Knulli or Onion OS (Miyoo) in one step

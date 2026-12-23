@@ -17,7 +17,7 @@
 
     <!-- What's new (update every release!) -->
     <string name="whatsnew_title">New in version %s</string>
-    <string name="whatsnew_body">• Arcade ZIPs stay whole and are no longer split into single chips\n• Library doctor counts games correctly, checks .gdi files and notices an outdated backup\n• Large collections: faster sorting, and no new analysis on every return\n• Gamepad: lists can always be reached, and the focus is easy to see\n• Log and error messages in German and English\n\nFull details in the changelog on GitHub.</string>
+    <string name="whatsnew_body">• Undo a whole sorting run with one button in the log\n• Dreamcast: games named disc.gdi each get their own folder\n• Undo brings the archive back from the trash\n• The trash is emptied in subfolders too\n\nFull details in the changelog on GitHub.</string>
 
     <!-- Setup screen -->
     <string name="setup_title">Setup</string>
@@ -147,6 +147,20 @@
     <string name="log_empty">No actions logged yet.</string>
     <string name="log_undo">Undo</string>
     <string name="log_undone">Undone</string>
+    <plurals name="log_run_title">
+        <item quantity="one">Sorting run · 1 ROM</item>
+        <item quantity="other">Sorting run · %d ROMs</item>
+    </plurals>
+    <plurals name="log_run_undo">
+        <item quantity="one">Undo 1 ROM</item>
+        <item quantity="other">Undo all %d ROMs</item>
+    </plurals>
+    <plurals name="log_run_confirm_title">
+        <item quantity="one">Undo 1 ROM?</item>
+        <item quantity="other">Undo %d ROMs?</item>
+    </plurals>
+    <string name="log_run_confirm_text">Extracted ROMs are deleted and their archives come back from the trash. Moved files return to where they were. ROMs whose archive no longer exists stay in place. Files that were replaced while sorting cannot be brought back.</string>
+    <string name="log_run_undoing">Undoing…</string>
 
     <!-- Settings screen -->
     <string name="settings_title">Settings</string>
@@ -479,6 +493,7 @@
     <string name="error_rom_folder_unset">ROM folder is not set up</string>
     <string name="error_rom_folder_missing">ROM folder not found: %s</string>
     <string name="error_undo_archive_missing">Source archive no longer exists – undo would delete the only copy</string>
+    <string name="error_undo_archive_not_restored">Source archive could not be restored from the trash: %s</string>
     <string name="error_undo_file_missing">File no longer exists: %s</string>
     <string name="error_undo_origin_taken">Original path is already taken: %s</string>
     <string name="error_file_not_deleted">File could not be deleted: %s</string>
@@ -506,6 +521,14 @@
     <string name="log_patch_applied">Patch applied: %1$s + %2$s → %3$s</string>
     <string name="log_undo_done">Undone: %s</string>
     <string name="log_undo_failed">Undo failed: %s</string>
+    <plurals name="log_run_undone">
+        <item quantity="one">1 ROM undone</item>
+        <item quantity="other">%d ROMs undone</item>
+    </plurals>
+    <plurals name="log_run_undo_failed">
+        <item quantity="one">1 ROM could not be undone (%2$s)</item>
+        <item quantity="other">%1$d ROMs could not be undone (first reason: %2$s)</item>
+    </plurals>
     <string name="log_backup_action">ROM backup</string>
     <string name="log_restore_action">Restore</string>
     <string name="log_backup_failed">%1$s failed: %2$s</string>

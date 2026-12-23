@@ -127,4 +127,73 @@ class UndoManagerTest {
         assertThat(manager.undo(info(bytes = 5)).isSuccess).isTrue()
         assertThat(extracted.exists()).isFalse()
     }
+
+    @Test
+    fun `extraction undo brings the archive back from the trash`() = runTest {
+        val downloads = tempFolder.newFolder()
+        val archive = File(downloads, "duo.zip").apply { writeText("archive") }
+        val roms = tempFolder.newFolder()
+        val files = listOf("a.gba", "b.gba").map { File(roms, it).apply { writeText(it) } }
+        assertThat(ArchiveTrash.put(archive)).isTrue()
+
+        fun info(file: File) = UndoInfo(
+            kind = UndoKind.EXTRACTED,
+            createdFiles = listOf(file.absolutePath),
+            sourceArchivePath = archive.absolutePath,
+            sourceArchiveBytes = 7,
+        )
+        val manager = UndoManager(StandardTestDispatcher(testScheduler))
+
+        // The trash is emptied after a few days, the archive must not stay there
+        assertThat(manager.undo(info(files[0])).isSuccess).isTrue()
+        assertThat(archive.readText()).isEqualTo("archive")
+        assertThat(files.map { it.exists() }).containsExactly(false, true).inOrder()
+        assertThat(File(downloads, ArchiveTrash.DIR_NAME).listFiles()).isEmpty()
+
+        assertThat(manager.undo(info(files[1])).isSuccess).isTrue()
+        assertThat(archive.isFile).isTrue()
+    }
+
+    @Test
+    fun `restored archive never replaces a newer download`() = runTest {
+        val downloads = tempFolder.newFolder()
+        val archive = File(downloads, "game.zip").apply { writeText("old") }
+        ArchiveTrash.put(archive)
+        archive.writeText("another one")
+        val rom = tempFolder.newFile("game.gba")
+
+        val result = UndoManager(StandardTestDispatcher(testScheduler)).undo(
+            UndoInfo(
+                kind = UndoKind.EXTRACTED,
+                createdFiles = listOf(rom.absolutePath),
+                sourceArchivePath = archive.absolutePath,
+                sourceArchiveBytes = 3,
+            ),
+        )
+
+        assertThat(result.isSuccess).isTrue()
+        assertThat(archive.readText()).isEqualTo("another one")
+        assertThat(File(downloads, "game (1).zip").readText()).isEqualTo("old")
+    }
+
+    @Test
+    fun `move undo removes only a folder the action created`() = runTest {
+        val source = tempFolder.newFolder()
+        val game = File(tempFolder.newFolder(), "Rez").apply { mkdirs() }
+        val bios = tempFolder.newFolder()
+
+        fun moved(dir: File, name: String, created: Boolean) = UndoInfo(
+            kind = UndoKind.MOVED,
+            createdFiles = listOf(File(dir, name).apply { writeText("x") }.absolutePath),
+            restoreTo = listOf(File(source, name).absolutePath),
+            createdDir = dir.absolutePath.takeIf { created },
+        )
+        val results = UndoManager(StandardTestDispatcher(testScheduler))
+            .undoAll(listOf(moved(game, "disc.gdi", created = true), moved(bios, "bios.bin", created = false)))
+
+        assertThat(results.all { it.isSuccess }).isTrue()
+        assertThat(source.list()).asList().containsExactly("disc.gdi", "bios.bin")
+        assertThat(game.exists()).isFalse()
+        assertThat(bios.isDirectory).isTrue()
+    }
 }
