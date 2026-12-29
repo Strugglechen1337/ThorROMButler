@@ -35,6 +35,12 @@ die Dateien landen im gewählten Download-Ordner. Gepackt (ZIP, 7z, RAR4) oder
 ungepackt, beides funktioniert. Weitere Quellordner kannst du in den
 Einstellungen ergänzen.
 
+**Auch andere ZIPs im Download-Ordner?** Der Wächter erfasst auch Archive in
+Unterordnern. Wenn du z. B. mit [Driver Driver](https://github.com/chosen-man/driver-driver/blob/main/docs/start/de.md) GPU-Treiber unter
+`Download/Driver Driver/` speicherst, leg für neue ROMs einen eigenen Ordner
+wie `Download/ROM-Inbox/` an. Wähle ihn als Quelle und entferne `Download/`
+aus den weiteren Quellen, damit der Wächter die Treiber-ZIPs nicht mitmeldet.
+
 **Am bequemsten: LAN-Empfang.** In den Einstellungen „Empfang starten",
 die einmalige Sitzungsadresse am PC im Browser öffnen (gleiches WLAN) und die
 Dateien einfach auf die Seite ziehen — ganz ohne Kabel. Die Warteschlange zeigt
@@ -204,6 +210,13 @@ Any way you like: browser download, copied from a PC over USB, Telegram, … —
 as long as the files end up in your chosen download folder. Zipped (ZIP, 7z,
 RAR4) or loose, both work. Additional source folders can be added in the
 settings.
+
+**Other ZIPs in Downloads?** The watcher also scans subfolders. If you use
+[Driver Driver](https://github.com/chosen-man/driver-driver/blob/main/docs/start/en.md) to save GPU drivers under
+`Download/Driver Driver/`, create a separate folder such as
+`Download/ROM-Inbox/` for incoming ROMs. Select it as the download folder
+and leave `Download/` off the additional sources list to keep driver ZIPs
+out of notifications.
 
 **Most convenient: LAN receive.** Tap "Start receiving" in Settings, open
 the one-time session address in a browser on your PC (same Wi-Fi) and simply
